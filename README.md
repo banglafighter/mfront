@@ -45,3 +45,16 @@ const platform = env.app?.platform ?? "web"
 
 Missing settings use your fallback. Invalid values throw. Use `env.required`
 for a mandatory nonblank string and `createEnv` for isolated test inputs.
+
+## Application configuration
+
+Use `MConfig` for shared framework settings, `MAppConfig<T>` to preserve
+application fields and `MStaticConfig<T>` for shallow readonly static data.
+
+```ts
+import type { MAppConfig, MStaticConfig } from "mfront"
+
+type ShopSettings = { currency: string }
+const settings: MAppConfig<ShopSettings> = { currency: "BDT", defaultTitle: "Books" }
+const catalog: MStaticConfig<{ categories: readonly string[] }> = { categories: ["History"] }
+```
