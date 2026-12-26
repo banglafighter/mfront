@@ -15,3 +15,18 @@ function Counter(): UIElement {
 Use standard React names such as `Fragment`, `cloneElement` and `lazy`. The framework types include `UINode`, `UIElement`, `UIElementType`, `UIComponent`, `UIComponentProps` and `ScalarValue`.
 
 Internal libraries use their direct dependencies. Application code should never need to import `mfront-core` or `mfront-runtime` directly.
+
+## Shared state
+
+```ts
+import { createStore } from "mfront"
+
+const useCounter = createStore<{ count: number }>(() => ({ count: 0 }))
+useCounter.set(state => ({ count: state.count + 1 }))
+const count = useCounter.get().count // 1
+```
+
+Inside a component, call `useCounter(state => state.count)` to subscribe.
+Use `subscribe` outside React and call its returned cleanup function when done.
+Use `reset()` to restore the initial state. Optional persistence accepts a
+unique name, a field list and a synchronous storage adapter.
