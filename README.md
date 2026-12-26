@@ -58,3 +58,31 @@ type ShopSettings = { currency: string }
 const settings: MAppConfig<ShopSettings> = { currency: "BDT", defaultTitle: "Books" }
 const catalog: MStaticConfig<{ categories: readonly string[] }> = { categories: ["History"] }
 ```
+
+## Axios transport
+
+[Transport example](docs/axios-transport.adoc)
+
+Import `axiosTransport` from `mfront` when you need the built-in implementation
+of `HTTPTransport`. Its low-level `execute` method expects an explicit HTTP
+method and a prepared request. Supply a JSON string and its content type for
+JSON submissions. For uploads supply FormData and leave the boundary to Axios.
+Timeouts are in milliseconds. Progress percentages can be absent.
+
+Check `result.error` before processing `result.body`. HTTP errors preserve their
+status, lower-case headers and response body. Failures without a response use
+status zero. A blob response carries bytes, including when a report endpoint
+returns a JSON error. The transport does not open a save dialog or interpret
+application-specific success codes.
+
+## HTTP client
+
+Use [createHTTPClient](docs/http-client.adoc) for application requests.
+It uses Axios by default and accepts a replacement transport.
+
+```ts
+import { createHTTPClient } from "mfront"
+
+const http = createHTTPClient({ baseURL: "/api" })
+const task = http.call("/students", { params: { page: 1 }, onSuccess: console.log })
+```

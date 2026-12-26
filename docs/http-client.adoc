@@ -1,0 +1,38 @@
+= Use the HTTP client
+
+Create one client per application so concurrent requests share a loading count.
+Call the returned task's `cancel` function when a view closes or a search is replaced.
+
+[source,typescript]
+----
+include::../src/http/create-http-client.ts[tag=http-examples]
+----
+
+== Requests and callbacks
+
+`call` starts a request and returns a task immediately. Use `onSuccess(data, result)`
+for data, `onDownload(file, result)` for a file, `onError(error, result)` for
+failures and `onCancel` for cancellation. `onFinally` runs after the callback.
+Use `onCallbackError` to report thrown callback errors and unhandled request
+failures. The default reporter uses the console.
+
+`request` returns a promise. Check `result.kind` for `data`, `error` or
+`download`. Specify `params` for query fields. A body selects POST unless
+you specify another method. Use `json` or `data`, never both. Prebuilt FormData
+passes through. Repeated file fields use the same name.
+
+== Integration
+
+The default transport is Axios. Supply `transport` to replace it. Supply
+`processor` to wrap JSON and interpret backend-specific fields such as
+pagination or validation errors. Without a processor the client returns the
+response body unchanged. Generic response types do not validate remote values.
+
+Connect `onLoadingChange(visible, count)` to your loader. Use `showLoader: false`
+for background work. A visible batch counts as one operation.
+
+Set `download: true` or supply a preferred filename. A JSON response without
+an attachment is processed as data. The browser decides whether to save each
+file. Batch results keep input order. The completed count includes failed
+requests. Supply `saveDownload(blob, file)` outside a browser or for a custom
+save flow. Files are buffered in memory.

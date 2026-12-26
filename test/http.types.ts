@@ -1,0 +1,103 @@
+import type { HTTPClient, HTTPTask, HTTPRequest, HTTPResult, HTTPProcessor, HTTPTransport, HTTPTransportRequest, HTTPTransportResponse } from "mfront"
+
+type Student = { id: number; name: string }
+type Draft = { name: string; accountDetails: { active: boolean } }
+
+function submit(http: HTTPClient, draft: Draft, photo: File, documents: File[], form: FormData, controller: AbortController) {
+    const task: HTTPTask = http.call<Student>("/create", {
+        json: draft,
+        params: { notify: false },
+        onSuccess: async (student, response) => {
+            const id: number = student.id
+            const message: string | undefined = response.message
+        },
+        onError: (error, response) => {
+            const field: string | undefined = response.fieldErrors?.name
+            const cause: unknown = error.cause
+        },
+    })
+    http.call("/upload", {
+        data: { photo, documents, amount: 0, enabled: false },
+        signal: controller.signal,
+        onUploadProgress: ({ percent }) => {
+            const progress: number | undefined = percent
+        },
+    })
+    http.call("/upload", { data: form })
+    http.call("/search", { params: { search: "Ali", ids: [1, 2] }, showLoader: false })
+    http.call("/submit", { json: false })
+    const cleanup: () => void = task.cancel
+    // @ts-expect-error A request can have only one body format.
+    http.call("/invalid", { json: draft, data: form })
+    // @ts-expect-error A file belongs in a multipart field.
+    http.request("/invalid", { params: { photo } })
+    // @ts-expect-error A callback task is not a Promise.
+    task.then(() => {})
+}
+
+async function read(http: HTTPClient) {
+    const result: HTTPResult<Student[]> = await http.request<Student[]>("/students", {
+        params: { page: 1, "per-page": 25, "sort-field": "name", "sort-order": "asc" },
+    })
+    if (result.kind === "data") {
+        const count: number | undefined = result.pagination?.total
+        const rows: Student[] = result.data
+    } else if (result.kind === "error") {
+        const message: string = result.error.message
+        // @ts-expect-error Failed requests have no success payload.
+        result.data
+    }
+    const details = await http.request<Student>("/student/1")
+    if (details.kind === "data") {
+        const student: Student = details.data
+    }
+    await http.request("/student/1", { method: "DELETE" })
+}
+
+function reports(http: HTTPClient) {
+    http.call<{ content: string }>("/print", {
+        json: { id: 1 },
+        download: true,
+        onDownload: file => {
+            const name: string = file.name
+        },
+        onSuccess: result => {
+            const content: string = result.content
+        },
+    })
+    http.download(["/report", { url: "/fees", filename: "fees.pdf", params: { page: 1 } }], {
+        concurrency: 2,
+        onComplete: ({ results }) => {
+            for (const result of results) {
+                if (result.kind === "download") {
+                    const filename: string = result.file.name
+                }
+            }
+        },
+    })
+}
+
+function replaceTransport(send: (request: HTTPTransportRequest) => Promise<HTTPTransportResponse>): HTTPTransport {
+    return { execute: send }
+}
+
+const processor: HTTPProcessor = {
+    prepare(url, request) {
+        if ("json" in request && request.data === undefined) {
+            return { ...request, data: undefined, json: { data: request.json } }
+        }
+        return request
+    },
+    process(response) {
+        const { statusCode, headers, body } = response
+        if (response.error || statusCode < 200 || statusCode >= 300) {
+            const error = response.error ?? { type: "http" as const, message: "Request failed" }
+            return { kind: "error", isSuccess: false, statusCode, headers, error, raw: body }
+        }
+        return { kind: "data", isSuccess: true, statusCode, headers, data: body }
+    },
+}
+
+function prepare(request: HTTPRequest) {
+    return processor.prepare?.("/students", request)
+}

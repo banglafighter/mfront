@@ -1,0 +1,13 @@
+= Execute a prepared request
+
+The public `axiosTransport` export implements `HTTPTransport`. A custom
+implementation can replace it. This example uses the low-level API directly.
+
+[source,typescript]
+----
+include::../src/http/axios-transport.ts[tag=axios-transport]
+----
+
+Use `responseType: "blob"` to receive a report and read
+`result.headers["content-disposition"]` for attachment information.
+The transport returns bytes. The application decides how to save them.
