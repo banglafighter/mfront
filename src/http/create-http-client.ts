@@ -1,4 +1,4 @@
-import type { HTTPBatchOptions, HTTPCallbacks, HTTPClient, HTTPDownloadItem, HTTPError, HTTPFailure, HTTPHeaders, HTTPProcessor, HTTPRequest, HTTPResult, HTTPTask, HTTPTransport, HTTPTransportResponse } from "mfront-core"
+import type { HTTPBatchOptions, HTTPCallbacks, HTTPClient, HTTPDownloadItem, HTTPError, HTTPFailure, HTTPHeaders, HTTPInterceptor, HTTPProcessor, HTTPRequest, HTTPResult, HTTPTask, HTTPTransport, HTTPTransportResponse } from "mfront-core"
 import { axiosTransport } from "./axios-transport.ts"
 import { prepareRequest } from "./request.ts"
 import { describeDownload, saveInBrowser, type SaveDownload } from "./download.ts"
@@ -9,21 +9,24 @@ export interface HTTPClientOptions {
     timeout?: number
     transport?: HTTPTransport
     processor?: HTTPProcessor
+    interceptors?: readonly HTTPInterceptor[]
     saveDownload?: SaveDownload
     onLoadingChange?: (loading: boolean, count: number) => void
     onCallbackError?: (cause: unknown) => void
 }
 
-function failure(error: HTTPError, response?: HTTPTransportResponse): HTTPFailure {
+function failure(error: HTTPError, response?: HTTPTransportResponse): HTTPFailure<never> {
     return { kind: "error", isSuccess: false, statusCode: response?.statusCode ?? 0, headers: response?.headers ?? {}, raw: response?.body, error }
 }
 
-function cancelled(): HTTPFailure {
+function cancelled(): HTTPFailure<never> {
     return failure({ type: "cancelled", message: "Request cancelled" })
 }
 
 export function createHTTPClient(options: HTTPClientOptions = {}): HTTPClient {
     const { transport = axiosTransport, processor, saveDownload = saveInBrowser } = options
+    const interceptors = [...(options.interceptors ?? [])]
+    const observers = [...interceptors].reverse()
     let loading = 0
 
     function report(cause: unknown) {
@@ -59,7 +62,19 @@ export function createHTTPClient(options: HTTPClientOptions = {}): HTTPClient {
             if (signal?.aborted) {
                 return cancelled()
             }
-            const prepared = prepareRequest(url, { ...request, signal }, options)
+            let prepared = prepareRequest(url, { ...request, signal }, options)
+            stage = "interceptor"
+            for (const interceptor of interceptors) {
+                if (interceptor.onRequest) {
+                    const updated = await interceptor.onRequest(prepared)
+                    if (signal?.aborted) {
+                        return cancelled()
+                    }
+                    if (updated) {
+                        prepared = { ...updated, signal }
+                    }
+                }
+            }
             for (const key of ["onUploadProgress", "onDownloadProgress"] as const) {
                 const handler = prepared[key]
                 if (handler) {
@@ -118,7 +133,25 @@ export function createHTTPClient(options: HTTPClientOptions = {}): HTTPClient {
             changeLoading(1)
         }
         try {
-            return await execute(url, input) as HTTPResult<TData, TMeta>
+            const result = await execute(url, input)
+            for (const observer of observers) {
+                if (input.signal?.aborted || (result.kind === "error" && result.error.type === "cancelled")) {
+                    break
+                }
+                try {
+                    if (result.kind === "error") {
+                        await observer.onError?.(result, url)
+                    } else {
+                        await observer.onResponse?.(result, url)
+                    }
+                } catch (cause) {
+                    report(cause)
+                }
+            }
+            if (input.signal?.aborted && result.kind !== "download") {
+                return cancelled()
+            }
+            return result as HTTPResult<TData, TMeta>
         } finally {
             if (visible) {
                 changeLoading(-1)

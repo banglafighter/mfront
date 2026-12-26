@@ -36,3 +36,27 @@ an attachment is processed as data. The browser decides whether to save each
 file. Batch results keep input order. The completed count includes failed
 requests. Supply `saveDownload(blob, file)` outside a browser or for a custom
 save flow. Files are buffered in memory.
+
+== Register interceptors
+
+Use interceptors for shared behavior such as a language header or handling an
+expired session. Keep application decisions in the consumer.
+
+[source,typescript]
+----
+include::../test/http.types.ts[tag=interceptors]
+----
+
+The client snapshots the list at creation. Each request, including every batch
+item, runs through the same list.
+
+. After body preparation, `onRequest` runs in registration order. Return a copy
+  to change the prepared request or return nothing to leave it unchanged.
+  The client retains its cancellation signal. Throwing stops dispatch and
+  produces an interceptor failure.
+. After processing, `onResponse` observes data or a completed download handoff.
+  `onError` observes failures, including preparation errors. Both run in reverse
+  registration order with the original URL. Cancellation skips these notifications.
+. The client waits for asynchronous hooks. Observer exceptions go to
+  `onCallbackError` and leave the result intact. Loading cleanup and per-call
+  callbacks follow. A long-running hook should honor the request signal.

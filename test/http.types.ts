@@ -101,3 +101,23 @@ const processor: HTTPProcessor = {
 function prepare(request: HTTPRequest) {
     return processor.prepare?.("/students", request)
 }
+
+// tag::interceptors[]
+import { createHTTPClient, type HTTPInterceptor } from "mfront"
+
+function makeClient(language: string, onUnauthorized: () => void) {
+    const locale: HTTPInterceptor = {
+        onRequest(request) {
+            return { ...request, headers: { ...request.headers, "accept-language": language } }
+        },
+    }
+    const session: HTTPInterceptor = {
+        onError(result) {
+            if (result.statusCode === 401) {
+                onUnauthorized()
+            }
+        },
+    }
+    return createHTTPClient({ interceptors: [locale, session] })
+}
+// end::interceptors[]

@@ -86,3 +86,5 @@ import { createHTTPClient } from "mfront"
 const http = createHTTPClient({ baseURL: "/api" })
 const task = http.call("/students", { params: { page: 1 }, onSuccess: console.log })
 ```
+
+[Register an application adapter and use the HTTP client in React](docs/application-adapter.adoc)

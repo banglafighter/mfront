@@ -1,0 +1,33 @@
+= Register an application adapter
+
+Create a registration once at application startup, outside React rendering.
+For server rendering, create a fresh registration for each request. A basic
+application can call `registerAdapter()` to get a default client.
+
+[source,typescript]
+----
+include::../test/adapter.types.ts[tag=application-adapter]
+----
+
+Mount the returned root using the application's renderer. Services receive
+the same client through `adapter.httpClient`. React components call
+`useHTTPClient()` under the nearest `MFrontAdapterProvider`. A missing provider
+throws `MFrontException`.
+
+== Customize an application
+
+* `http.baseURL` takes precedence over `config.apiBaseUrl`. Individual requests
+  can override the base URL. Supply a transport, processor or interceptors
+  under `http` to customize the standard client.
+* Override `setHTTPClient(options)` to replace the whole client. Forward
+  `options.onLoadingChange` from the replacement if you want the shared loader.
+* `useLoadingCount()` tracks concurrent visible requests for this registration.
+  Use `showLoader: false` for background work. Outside React, call
+  `getLoadingCount()` and `subscribeLoading(listener)` on the registration.
+  The subscription returns a cleanup function.
+* `setCentralUI()` returns an element rendered beside the application under
+  the same provider. `setSuspense()` optionally supplies a Suspense fallback.
+  Return elements from these methods and call hooks inside their components.
+* `setUIAdapter()` supplies optional application UI data. The registration
+  preserves the adapter's generic data type. The shared `useMFrontAdapter()`
+  exposes it as unknown until a consumer narrows it.
