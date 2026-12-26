@@ -8,4 +8,4 @@ export type {
 } from "mfront-core"
 export { axiosTransport } from "../http/axios-transport.ts"
 export { createHTTPClient, type HTTPClientOptions } from "../http/create-http-client.ts"
-export { useHTTPClient } from "../http/use-http-client.ts"
+export { useHTTPClient, useViewHTTPClient } from "../http/use-http-client.ts"

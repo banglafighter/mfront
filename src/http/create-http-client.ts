@@ -249,7 +249,7 @@ export function createHTTPClient(options: HTTPClientOptions = {}): HTTPClient {
                 const failed = results.filter(result => !result.isSuccess).length
                 await batch.onComplete?.({ completed, failed, results })
             }
-        }, batch.onFinally)
+        }, batch.onFinally, batch.signal)
     }
 
     return { request, call, download }

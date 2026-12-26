@@ -31,3 +31,36 @@ throws `MFrontException`.
 * `setUIAdapter()` supplies optional application UI data. The registration
   preserves the adapter's generic data type. The shared `useMFrontAdapter()`
   exposes it as unknown until a consumer narrows it.
+
+== Initialize a view and cancel pending requests
+
+Use `useViewHTTPClient()` for work owned by a mounted view. Pass a record ID
+when navigation reuses the same component. A changed ID creates a new client
+for the view and cancels pending work from the previous ID.
+
+[source,tsx]
+----
+import { useEffect, useState, useViewHTTPClient } from "mfront"
+
+function StudentDetails({ id }: { id: string }) {
+    const http = useViewHTTPClient(id)
+    const [name, setName] = useState("")
+
+    useEffect(() => {
+        setName("")
+        http.call<{ name: string }>("/students/" + id, {
+            onSuccess: student => setName(student.name),
+            onError: () => setName("Could not load student"),
+        })
+    }, [http, id])
+
+    return <h1>{name}</h1>
+}
+----
+
+The hook cancels pending `call`, `request` and `download` work on cleanup.
+Callbacks can use `onCancel` and `onFinally`. Awaited requests return a
+`cancelled` error result. Custom clients must honor the supplied AbortSignal.
+Return a cleanup function from `useEffect` for timers and subscriptions.
+Use `useHTTPClient()` for work that should continue after navigation.
+Cancelling a request cannot undo changes already made on the server.

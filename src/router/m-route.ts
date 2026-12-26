@@ -9,6 +9,7 @@ export interface RoutePage {
     url: string
     component: PageComponent
     pageKey?: string
+    title?: string
     handle?: unknown
 }
 
@@ -16,10 +17,14 @@ function NotFound() {
     return createElement("h1", null, "Page not found")
 }
 
+function RouteError() {
+    return createElement("h1", { role: "alert" }, "Could not display this page")
+}
+
 export abstract class MRoute {
     private readonly layouts = new Map<string, LayoutComponent>()
     private readonly pages = new Map<string, RoutePage[]>()
-    private readonly paths = new Set<string>()
+    private readonly paths = new Map<string, RoutePage>()
 
     abstract registerRoute(route: MRoute): void
 
@@ -29,6 +34,14 @@ export abstract class MRoute {
 
     setPublicLayout(): LayoutComponent {
         return this.setDefaultLayout()
+    }
+
+    setErrorPage(): PageComponent {
+        return RouteError
+    }
+
+    getPageTitle(id: string) {
+        return this.paths.get(id.slice("page:".length))?.title
     }
 
     setNotFoundPage(): PageComponent {
@@ -46,7 +59,7 @@ export abstract class MRoute {
         if (this.paths.has(page.url)) {
             throw new MFrontException("Duplicate route: " + page.url)
         }
-        this.paths.add(page.url)
+        this.paths.set(page.url, page)
         const entries = this.pages.get(layout) ?? []
         entries.push(page)
         this.pages.set(layout, entries)
@@ -70,12 +83,16 @@ export abstract class MRoute {
             this.addDefaultRoute({ url: "*", component: this.setNotFoundPage() })
         }
 
+        const ErrorBoundary = this.setErrorPage()
         const routes: RouteObject[] = []
         for (const [name, pages] of this.pages) {
             routes.push({
                 Component: this.layouts.get(name),
+                ErrorBoundary,
                 children: pages.map(page => ({
+                    id: "page:" + page.url,
                     path: page.url,
+                    ErrorBoundary,
                     element: createElement(page.component, { key: page.pageKey }),
                     handle: page.handle,
                 })),

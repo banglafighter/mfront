@@ -1,6 +1,6 @@
 import { MFrontException } from "mfront-core"
-import { createElement, Suspense, useEffect } from "mfront-runtime"
-import { createBrowserRouter, createRoot, Outlet, RouterProvider } from "mfront-runtime/browser"
+import { createElement, Suspense, useEffect, useLayoutEffect, useState } from "mfront-runtime"
+import { createBrowserRouter, createRoot, Outlet, PageTitleContext, RouterProvider, useMatches } from "mfront-runtime/browser"
 import { ApplicationContext } from "./app-context.ts"
 import { MFrontAdapterProvider } from "./adapter-provider.ts"
 import { registerAdapter } from "./register-adapter.ts"
@@ -21,11 +21,24 @@ function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommi
     const adapter = registerAdapter(registry)
     const context = { config, staticConfig }
 
+    const originalTitle = document.title
+
     function Application() {
+        const page = useMatches().at(-1)
+        const [pageTitle, setPageTitle] = useState<string>()
+        const title = pageTitle ?? route.getPageTitle(page?.id ?? "") ?? config.defaultTitle ?? originalTitle
+        useLayoutEffect(() => {
+            document.title = title
+        }, [title])
+
+        useLayoutEffect(() => () => {
+            document.title = originalTitle
+        }, [])
+
         useEffect(() => {
             onRootCommitted?.()
         }, [])
-        const outlet = createElement(Outlet)
+        const outlet = createElement(PageTitleContext.Provider, { value: setPageTitle }, createElement(Outlet))
         const content = adapter.suspense == null ? createElement(Suspense, { fallback: null }, outlet) : outlet
         return createElement(ApplicationContext.Provider, { value: context },
             createElement(MFrontAdapterProvider, { adapter }, content)

@@ -88,3 +88,25 @@ const task = http.call("/students", { params: { page: 1 }, onSuccess: console.lo
 ```
 
 [Register an application adapter and use the HTTP client in React](docs/application-adapter.adoc)
+
+## Page titles and errors
+
+```ts
+import { MRoute } from "mfront"
+import Home from "./home"
+import ErrorPage from "./error-page"
+
+class AppRoute extends MRoute {
+    override registerRoute(route: MRoute) {
+        route.addPublicRoute({ url: "/", component: Home, title: "Home" })
+    }
+
+    override setErrorPage() {
+        return ErrorPage
+    }
+}
+```
+
+The browser title uses the page title, then `config.defaultTitle`, then the original HTML title.
+A failed render or lazy import shows the error page inside the current layout.
+If the layout itself fails, the error page replaces it. Unmatched URLs use `setNotFoundPage()`.
