@@ -28,7 +28,8 @@
     "mfront-runtime": "workspace:*"
   },
   "peerDependencies": {
-    "react": "catalog:"
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "devDependencies": {
     "react-dom": "catalog:",

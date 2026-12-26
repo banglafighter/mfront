@@ -13,6 +13,7 @@ test("the public runtime surface is explicit", () => {
     const expected = [
         "MFrontException", "ObjectUtil", "StringUtil", "createStore", "axiosTransport", "createHTTPClient", "createEnv", "env", "EnvKey",
         "MAdapter", "registerAdapter", "MFrontAdapterProvider", "useMFrontAdapter", "useHTTPClient", "useLoadingCount",
+        "MFront", "useAppContext", "MRoute", "useRouteRequest", "useRouteNav", "useRouteHandle",
         "Fragment", "Suspense", "lazy", "forwardRef", "cloneElement", "createElement", "createContext", "createRef",
         "useState", "useEffect", "useCallback", "useMemo", "useRef", "useContext", "useReducer", "useId",
         "useImperativeHandle", "useLayoutEffect", "useTransition", "useDeferredValue", "useSyncExternalStore",
