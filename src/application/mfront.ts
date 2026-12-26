@@ -1,7 +1,7 @@
 import { MFrontException } from "mfront-core"
-import { createElement, Suspense, useEffect, useLayoutEffect, useState } from "mfront-runtime"
+import { createElement, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "mfront-runtime"
 import { createBrowserRouter, createRoot, Outlet, PageTitleContext, RouterProvider, useMatches } from "mfront-runtime/browser"
-import { ApplicationContext } from "./app-context.ts"
+import type { AppContextStore } from "./app-context.ts"
 import { MFrontAdapterProvider } from "./adapter-provider.ts"
 import { registerAdapter } from "./register-adapter.ts"
 import type { MRegistry } from "./m-registry.ts"
@@ -17,16 +17,18 @@ function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommi
     if (!viewHolder) {
         throw new MFrontException("MFront.boot requires a view holder")
     }
-    const { config, staticConfig, route } = registry
+    const { route } = registry
     const adapter = registerAdapter(registry)
-    const context = { config, staticConfig }
+    const context = adapter.context as AppContextStore<R["config"], NonNullable<R["staticConfig"]>>
 
     const originalTitle = document.title
+    const getDefaultTitle = () => adapter.context.get().config.defaultTitle
 
     function Application() {
+        const defaultTitle = useSyncExternalStore(context.subscribe, getDefaultTitle, getDefaultTitle)
         const page = useMatches().at(-1)
         const [pageTitle, setPageTitle] = useState<string>()
-        const title = pageTitle ?? route.getPageTitle(page?.id ?? "") ?? config.defaultTitle ?? originalTitle
+        const title = pageTitle ?? route.getPageTitle(page?.id ?? "") ?? defaultTitle ?? originalTitle
         useLayoutEffect(() => {
             document.title = title
         }, [title])
@@ -40,9 +42,7 @@ function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommi
         }, [])
         const outlet = createElement(PageTitleContext.Provider, { value: setPageTitle }, createElement(Outlet))
         const content = adapter.suspense == null ? createElement(Suspense, { fallback: null }, outlet) : outlet
-        return createElement(ApplicationContext.Provider, { value: context },
-            createElement(MFrontAdapterProvider, { adapter }, content)
-        )
+        return createElement(MFrontAdapterProvider, { adapter }, content)
     }
 
     const router = createBrowserRouter([{ Component: Application, children: route.getRouteMapping() }], { basename })
@@ -50,6 +50,7 @@ function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommi
     root.render(createElement(RouterProvider, { router }))
     return {
         registry,
+        context,
         httpClient: adapter.httpClient,
         unmount() {
             root.unmount()

@@ -1,23 +1,56 @@
-import { MFrontException, type MConfig } from "mfront-core"
-import { createContext, useContext } from "mfront-runtime"
-import { useLoadingCount } from "./adapter-provider.ts"
+import { createStore, type MAppConfig, type MConfig, type MStaticConfig } from "mfront-core"
+import { useSyncExternalStore } from "mfront-runtime"
+import { useMFrontAdapter } from "./adapter-provider.ts"
 
-export interface AppContext {
-    readonly config: Readonly<MConfig>
-    readonly staticConfig?: Readonly<object>
+export interface AppContext<C extends object = object, S extends object = object> {
+    readonly config: Readonly<MAppConfig<C>>
+    readonly staticConfig?: MStaticConfig<S>
     readonly loadingCount: number
+    setConfig(patch: Partial<MAppConfig<C>>): void
+    setStaticConfig(patch: Partial<S>): void
+    startLoading(): void
+    stopLoading(): void
 }
 
-export const ApplicationContext = createContext<Omit<AppContext, "loadingCount"> | null>(null)
+export interface AppContextStore<C extends object = object, S extends object = object> {
+    get(): AppContext<C, S>
+    subscribe(listener: (state: AppContext<C, S>, previous: AppContext<C, S>) => void): () => void
+}
 
-export function useAppContext(): AppContext
+export function createAppState(config: MConfig = {}, staticConfig?: object) {
+    let manual = 0
+    let requests = 0
+    const store = createStore<AppContext>(set => ({
+        config,
+        staticConfig,
+        loadingCount: 0,
+        setConfig: patch => set(state => ({ config: { ...state.config, ...patch } })),
+        setStaticConfig: patch => set(state => ({ staticConfig: { ...state.staticConfig, ...patch } })),
+        startLoading() {
+            manual++
+            set({ loadingCount: manual + requests })
+        },
+        stopLoading() {
+            if (manual > 0) {
+                manual--
+                set({ loadingCount: manual + requests })
+            }
+        },
+    }))
+    return {
+        context: { get: store.get, subscribe: store.subscribe } as AppContextStore,
+        subscribeLoading: (notify: () => void) => store.subscribe(state => state.loadingCount, notify),
+        setRequestCount(count: number) {
+            requests = count
+            store.set({ loadingCount: manual + requests })
+        },
+    }
+}
+
+export function useAppContext<C extends object = object, S extends object = object>(): AppContext<C, S>
 export function useAppContext<T>(select: (context: AppContext) => T): T
 export function useAppContext<T>(select?: (context: AppContext) => T): AppContext | T {
-    const app = useContext(ApplicationContext)
-    const loadingCount = useLoadingCount()
-    if (!app) {
-        throw new MFrontException("Application context requires MFront.boot()")
-    }
-    const context = { ...app, loadingCount }
-    return select ? select(context) : context
+    const { context } = useMFrontAdapter()
+    const state = useSyncExternalStore(context.subscribe, context.get, context.get)
+    return select ? select(state) : state
 }

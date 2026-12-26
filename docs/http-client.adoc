@@ -18,8 +18,23 @@ failures. The default reporter uses the console.
 
 `request` returns a promise. Check `result.kind` for `data`, `error` or
 `download`. Specify `params` for query fields. A body selects POST unless
-you specify another method. Use `json` or `data`, never both. Prebuilt FormData
-passes through. Repeated file fields use the same name.
+you specify another method. Choose one body format per request. GET and HEAD
+accept query parameters only.
+
+[source,typescript]
+----
+http.call("/search", { params: { q: "MFront" } })
+http.call("/save", { json: { active: true } })
+http.call("/upload", { data: { photo: file } })
+http.call("/message", { text: "Hello" })
+http.call("/filter", { form: { tag: ["one", "two"], active: false } })
+----
+
+`data` builds multipart data or accepts an existing FormData. `text` sends
+the string directly. `form` sends URL-encoded fields or URLSearchParams.
+Arrays use repeated names. Null and undefined URL-encoded values are omitted.
+Use `isAbsoluteUrl: true` to bypass the configured base URL. Headers and
+interceptors still apply. Only send requests to trusted destinations.
 
 == Integration
 

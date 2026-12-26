@@ -163,3 +163,35 @@ test("the public client sends JSON and multipart and handles reports and JSON er
     assert.equal(preview.data.method, "GET")
     assert.equal(saved.length, 1)
 })
+
+test("the public client sends raw text and URL-encoded fields over HTTP", async () => {
+    const http = createHTTPClient({ baseURL })
+    const text = await http.request("/echo", { text: "Hello বাংলা & +" })
+    assert.equal(text.data.method, "POST")
+    assert.match(text.data.contentType, /^text\/plain/)
+    assert.equal(text.data.body, "Hello বাংলা & +")
+    const fields = await http.request("/echo", { form: { name: "A B", tag: ["+", "&"], amount: 0, active: false, skip: null } })
+    assert.match(fields.data.contentType, /^application\/x-www-form-urlencoded/)
+    assert.equal(fields.data.body, "name=A+B&tag=%2B&tag=%26&amount=0&active=false")
+    const params = await http.request(baseURL + "/echo", { form: new URLSearchParams("q=example"), isAbsoluteUrl: true })
+    assert.equal(params.data.body, "q=example")
+})
+
+test("absolute addressing bypasses configured bases and mixed bodies never reach the transport", async () => {
+    const requests = []
+    const http = createHTTPClient({
+        baseURL: "/api",
+        transport: { execute: async r => {
+            requests.push(r)
+            return { statusCode: 200, headers: {}, body: null }
+        } },
+    })
+    await http.request("https://example.com", { isAbsoluteUrl: true, text: "", headers: { "Content-Type": "text/csv" } })
+    assert.equal(requests[0].baseURL, undefined)
+    assert.equal(requests[0].body, "")
+    assert.equal(requests[0].headers["content-type"], "text/csv")
+    for (const input of [{ json: {}, text: "" }, { data: {}, form: {} }, { method: "GET", text: "" }, { method: "HEAD", form: {} }]) {
+        assert.equal((await http.request("/invalid", input)).error.type, "serialization")
+    }
+    assert.equal(requests.length, 1)
+})

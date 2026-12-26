@@ -115,3 +115,7 @@ If the layout itself fails, the error page replaces it. Unmatched URLs use `setN
 
 [Register translations and switch languages](docs/localization.adoc) with
 `loadTranslation()`, `_t()`, `changeLanguage()`, `activeLanguage()` and `useI18n()`.
+
+## Application services
+
+[Application context, manual loading, browser storage and pending navigation](docs/application-services.adoc)

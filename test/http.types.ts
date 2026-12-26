@@ -26,6 +26,11 @@ function submit(http: HTTPClient, draft: Draft, photo: File, documents: File[], 
     http.call("/upload", { data: form })
     http.call("/search", { params: { search: "Ali", ids: [1, 2] }, showLoader: false })
     http.call("/submit", { json: false })
+    http.call("/message", { text: "Hello" })
+    http.call("/fields", { form: { tag: ["one", "two"], active: false } })
+    http.request("https://example.com", { isAbsoluteUrl: true, form: new URLSearchParams() })
+    // @ts-expect-error Text and URL-encoded form bodies are mutually exclusive.
+    http.call("/invalid", { text: "Hello", form: {} })
     const cleanup: () => void = task.cancel
     // @ts-expect-error A request can have only one body format.
     http.call("/invalid", { json: draft, data: form })
@@ -83,7 +88,7 @@ function replaceTransport(send: (request: HTTPTransportRequest) => Promise<HTTPT
 
 const processor: HTTPProcessor = {
     prepare(url, request) {
-        if ("json" in request && request.data === undefined) {
+        if (request.json !== undefined) {
             return { ...request, data: undefined, json: { data: request.json } }
         }
         return request

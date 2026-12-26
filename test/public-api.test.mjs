@@ -15,6 +15,7 @@ test("the public runtime surface is explicit", () => {
         "MAdapter", "registerAdapter", "MFrontAdapterProvider", "useMFrontAdapter", "useHTTPClient", "useViewHTTPClient", "useLoadingCount",
         "MFront", "useAppContext", "MRoute", "useRouteRequest", "useRouteNav", "useRouteHandle",
         "_t", "loadTranslation", "changeLanguage", "activeLanguage", "useI18n",
+        "browserStorage", "useBrowserStorage", "useNavigation",
         "Fragment", "Suspense", "lazy", "forwardRef", "cloneElement", "createElement", "createContext", "createRef",
         "useState", "useEffect", "useCallback", "useMemo", "useRef", "useContext", "useReducer", "useId",
         "useImperativeHandle", "useLayoutEffect", "useTransition", "useDeferredValue", "useSyncExternalStore",

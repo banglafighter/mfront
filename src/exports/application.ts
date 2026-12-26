@@ -3,4 +3,4 @@ export { registerAdapter, type AdapterOptions, type MFrontAdapterData } from "..
 export { MFrontAdapterProvider, useMFrontAdapter, useLoadingCount, type MFrontAdapterProviderProps } from "../application/adapter-provider.ts"
 export { MFront, type BootOptions } from "../application/mfront.ts"
 export type { MRegistry } from "../application/m-registry.ts"
-export { useAppContext, type AppContext } from "../application/app-context.ts"
+export { useAppContext, type AppContext, type AppContextStore } from "../application/app-context.ts"
