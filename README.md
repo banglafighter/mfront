@@ -1,1 +1,17 @@
 # mfront
+Use `mfront` for application APIs, hooks, utilities and types. Use `mfront-ui` for UI components as they become available. React is a shared peer dependency.
+
+```ts
+import { createElement, StringUtil, useState } from "mfront"
+import type { UIElement } from "mfront"
+
+function Counter(): UIElement {
+    const [count, setCount] = useState(0)
+    const label = StringUtil.toHumanReadable("studentCount")
+    return createElement("button", { onClick: () => setCount(count + 1) }, label, " ", count)
+}
+```
+
+Use standard React names such as `Fragment`, `cloneElement` and `lazy`. The framework types include `UINode`, `UIElement`, `UIElementType`, `UIComponent`, `UIComponentProps` and `ScalarValue`.
+
+Internal libraries use their direct dependencies. Application code should never need to import `mfront-core` or `mfront-runtime` directly.
