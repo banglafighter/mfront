@@ -30,3 +30,18 @@ Inside a component, call `useCounter(state => state.count)` to subscribe.
 Use `subscribe` outside React and call its returned cleanup function when done.
 Use `reset()` to restore the initial state. Optional persistence accepts a
 unique name, a field list and a synchronous storage adapter.
+
+## Public settings
+
+Declare each custom public key in the application's `publicEnvKeys` array.
+
+```ts
+import { env, EnvKey } from "mfront"
+
+const api = env.string(EnvKey.API_BASE_URL, "/api")
+const reviewsEnabled = env.boolean("ENABLE_REVIEWS", false)
+const platform = env.app?.platform ?? "web"
+```
+
+Missing settings use your fallback. Invalid values throw. Use `env.required`
+for a mandatory nonblank string and `createEnv` for isolated test inputs.

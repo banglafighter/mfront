@@ -11,7 +11,7 @@ test("applications can use core utilities and React together through mfront", ()
 
 test("the public runtime surface is explicit", () => {
     const expected = [
-        "MFrontException", "ObjectUtil", "StringUtil", "createStore",
+        "MFrontException", "ObjectUtil", "StringUtil", "createStore", "createEnv", "env", "EnvKey",
         "Fragment", "Suspense", "lazy", "forwardRef", "cloneElement", "createElement", "createContext", "createRef",
         "useState", "useEffect", "useCallback", "useMemo", "useRef", "useContext", "useReducer", "useId",
         "useImperativeHandle", "useLayoutEffect", "useTransition", "useDeferredValue", "useSyncExternalStore",
