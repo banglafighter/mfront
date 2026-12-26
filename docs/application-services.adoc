@@ -1,0 +1,88 @@
+= Application services
+
+== Context and loading
+
+Each call to `MFront.boot()` owns its context. Use the returned handle in
+services. Read a fresh snapshot after updating it.
+
+[source,ts]
+----
+const app = MFront.boot({ registry, viewHolder })
+const unsubscribe = app.context.subscribe((current, previous) => {
+    if (current.loadingCount !== previous.loadingCount) {
+        console.log(current.loadingCount)
+    }
+})
+app.context.get().setConfig({ defaultTitle: "Dashboard" })
+unsubscribe()
+----
+
+Views can read a single value with `useAppContext(state => state.loadingCount)`.
+Supply the application's types when reading custom fields.
+
+[source,ts]
+----
+import { useAppContext } from "mfront"
+
+type Settings = { currency: string }
+type StaticSettings = { menus: readonly string[] }
+
+function useDashboard() {
+    const app = useAppContext<Settings, StaticSettings>()
+    async function refresh(load: () => Promise<void>) {
+        app.startLoading()
+        try {
+            await load()
+            app.setConfig({ currency: "BDT" })
+            app.setStaticConfig({ menus: ["Home"] })
+        } finally {
+            app.stopLoading()
+        }
+    }
+    return { refresh, currency: app.config.currency, menus: app.staticConfig?.menus }
+}
+----
+
+Configuration patches merge top-level fields. The standard HTTP client reads
+the latest API base URL unless overridden by HTTP or request settings.
+Manual loading and visible HTTP requests share the displayed count.
+Pair each manual start with one stop. HTTP requests already manage their count.
+
+== Local and session storage
+
+[source,ts]
+----
+import { browserStorage, useBrowserStorage } from "mfront"
+
+const local = browserStorage()
+local.set("language", "bn")
+const language = local.get<string>("language")
+
+function usePreferences() {
+    const session = useBrowserStorage("session")
+    return session.get<{ tab: string }>("preferences")
+}
+----
+
+Both APIs support `set`, `get`, `remove` and `clear`. Reads return null for
+missing or inaccessible values. Writes and removals return a success flag.
+The type argument does not validate existing browser data. The hook provides
+stable methods and does not subscribe to storage changes. Use `remove(key)`
+for a single entry. `clear()` clears the entire selected storage for this origin.
+Optional `encodeBase64` and `decodeBase64` handle UTF-8 text. Base64 offers no
+confidentiality.
+
+== Navigation
+
+[source,ts]
+----
+import { useNavigation } from "mfront"
+
+function usePendingRoute() {
+    const navigation = useNavigation()
+    return { pending: navigation.state !== "idle", path: navigation.location?.pathname }
+}
+----
+
+The hook follows router transitions. Ordinary HTTP requests and lazy component
+loading have separate indicators. Use `useRouteNav().navigate` to change routes.
