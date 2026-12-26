@@ -110,3 +110,8 @@ class AppRoute extends MRoute {
 The browser title uses the page title, then `config.defaultTitle`, then the original HTML title.
 A failed render or lazy import shows the error page inside the current layout.
 If the layout itself fails, the error page replaces it. Unmatched URLs use `setNotFoundPage()`.
+
+## Localization
+
+[Register translations and switch languages](docs/localization.adoc) with
+`loadTranslation()`, `_t()`, `changeLanguage()`, `activeLanguage()` and `useI18n()`.

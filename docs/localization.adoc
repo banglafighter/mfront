@@ -1,0 +1,54 @@
+= Localization
+
+Register application text once during startup. Each call merges entries into the
+language bundle and replaces existing values for matching keys.
+
+[source,ts]
+----
+import { loadTranslation } from "mfront"
+
+loadTranslation("en", { Cancel: "Cancel", "Welcome {{name}}": "Welcome {{name}}" })
+loadTranslation("bn", { Cancel: "বাতিল", "Welcome {{name}}": "স্বাগতম {{name}}" })
+----
+
+== Change language in a view
+
+Call `useI18n()` in each view that should refresh on language changes or new
+translations. Translate during rendering so the view reads the current language.
+
+[source,tsx]
+----
+import { _t, activeLanguage, changeLanguage, useI18n } from "mfront"
+
+function LanguageSwitch() {
+    useI18n()
+    const bangla = activeLanguage().split("-")[0] === "bn"
+    return (
+        <>
+            <button onClick={() => changeLanguage(bangla ? "en" : "bn")}>
+                {bangla ? "English" : "বাংলা"}
+            </button>
+            <p>{_t("Welcome {{name}}", { name: "Rahim" })}</p>
+            <button>{_t("Cancel")}</button>
+        </>
+    )
+}
+----
+
+== Outside a view
+
+Use `_t("Cancel")` in a service or callback. Invoke it when you need the text.
+Strings computed earlier do not automatically change. Render translated values
+as text. Interpolated strings are not sanitized HTML.
+
+== Language selection
+
+On first use, the browser checks the `lng` query parameter, local storage
+(`i18nextLng`), browser preferences, then the HTML language. An explicit
+`?lng=bn` takes precedence again on reload. Language changes update the HTML
+`lang` and `dir` attributes and the saved preference when storage is available.
+Missing translations fall back to English and finally the supplied key.
+
+The translation instance is shared by users of the same runtime module.
+Outside a browser it starts in English. Avoid switching this shared language
+per request in a concurrent server renderer.
