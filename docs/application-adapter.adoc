@@ -16,8 +16,10 @@ throws `MFrontException`.
 
 == Customize an application
 
+Extend `MAdapter` to select the central UI, suspense fallback, UI implementation and HTTP client explicitly. Extend `DefaultAdapter` to override only selected methods. Registration reads `setStaticConfig()` once. If it returns undefined, the registry's static configuration supplies the initial value.
+
 * `http.baseURL` takes precedence over `config.apiBaseUrl`. Individual requests
-  can override the base URL. Supply a transport, processor or interceptors
+  can override the base URL. Supply a processor or interceptors
   under `http` to customize the standard client.
 * Override `setHTTPClient(options)` to replace the whole client. Forward
   `options.onLoadingChange` from the replacement if you want the shared loader.

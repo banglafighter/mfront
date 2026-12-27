@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { once } from "node:events"
 import { after, before, test } from "node:test"
-import { axiosTransport, createHTTPClient } from "mfront"
+import { AxiosHTTPClient } from "mfront"
+import { createHTTPClient } from "./http-fixtures.mjs"
 
 const bytes = new Uint8Array([0, 255, 128, 42])
 const server = createServer(async (req, res) => {
@@ -59,7 +60,7 @@ after(async () => {
 })
 
 function send(url, options = {}) {
-    return axiosTransport.execute({ url, baseURL, method: "GET", timeout: 3000, ...options })
+    return new AxiosHTTPClient().send({ url, baseURL, method: "GET", timeout: 3000, ...options })
 }
 
 test("forwards query parameters, headers and prepared JSON without a business envelope", async () => {

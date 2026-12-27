@@ -13,13 +13,17 @@ export interface BootOptions<R extends MRegistry = MRegistry> {
     onRootCommitted?: () => void
 }
 
+type StaticSettings<R extends MRegistry> = NonNullable<ReturnType<R["adapter"]["setStaticConfig"]>> extends infer S extends object
+    ? object extends S ? NonNullable<R["staticConfig"]> : S
+    : never
+
 function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommitted }: BootOptions<R>) {
     if (!viewHolder) {
         throw new MFrontException("MFront.boot requires a view holder")
     }
     const { route } = registry
     const adapter = registerAdapter(registry)
-    const context = adapter.context as AppContextStore<R["config"], NonNullable<R["staticConfig"]>>
+    const context = adapter.context as AppContextStore<R["config"], StaticSettings<R>>
 
     const originalTitle = document.title
     const getDefaultTitle = () => adapter.context.get().config.defaultTitle

@@ -1,13 +1,23 @@
-= Execute a prepared request
+= Choose the HTTP client
 
-The public `axiosTransport` export implements `HTTPTransport`. A custom
-implementation can replace it. This example uses the low-level API directly.
+Register a client once in the application adapter. Pages call `useHTTPClient()` and receive that instance.
 
 [source,typescript]
 ----
-include::../src/http/axios-transport.ts[tag=axios-transport]
+import { DefaultAdapter, type HTTPClient } from "mfront"
+
+export class AppAdapter extends DefaultAdapter {
+    constructor(privateClient: HTTPClient) {
+        super()
+        this.client = privateClient
+    }
+
+    private readonly client: HTTPClient
+
+    override setHTTPClient(): HTTPClient {
+        return this.client
+    }
+}
 ----
 
-Use `responseType: "blob"` to receive a report and read
-`result.headers["content-disposition"]` for attachment information.
-The transport returns bytes. The application decides how to save them.
+Supply the adapter through the application registry. A custom client can implement `HTTPClient` directly or extend `AbstractHTTPClient` and implement `request` to reuse callbacks and batch downloads. The default adapter creates an `AxiosHTTPClient`. When overriding the default, forward the supplied options to keep the application base URL and loading notifications.

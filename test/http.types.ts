@@ -1,4 +1,4 @@
-import type { HTTPClient, HTTPTask, HTTPRequest, HTTPResult, HTTPProcessor, HTTPTransport, HTTPTransportRequest, HTTPTransportResponse } from "mfront"
+import type { HTTPClient, HTTPTask, HTTPRequest, HTTPResult, HTTPProcessor } from "mfront"
 
 type Student = { id: number; name: string }
 type Draft = { name: string; accountDetails: { active: boolean } }
@@ -80,10 +80,6 @@ function reports(http: HTTPClient) {
             }
         },
     })
-}
-
-function replaceTransport(send: (request: HTTPTransportRequest) => Promise<HTTPTransportResponse>): HTTPTransport {
-    return { execute: send }
 }
 
 const processor: HTTPProcessor = {

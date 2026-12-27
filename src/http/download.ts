@@ -1,4 +1,4 @@
-import type { HTTPDownload, HTTPTransportResponse } from "mfront-core"
+import type { HTTPDownload, RawHTTPResponse } from "mfront-core"
 
 export type SaveDownload = (blob: Blob, file: HTTPDownload) => void | Promise<void>
 
@@ -32,7 +32,7 @@ function filename(url: string, disposition: string, preferred?: string): string 
     return name.split(/[\\/]/).pop()?.replace(/[\x00-\x1f<>:"|?*]/g, "_").trim().replace(/[. ]+$/, "") || "download"
 }
 
-export function describeDownload(url: string, response: HTTPTransportResponse, preferred?: string): HTTPDownload | undefined {
+export function describeDownload(url: string, response: RawHTTPResponse, preferred?: string): HTTPDownload | undefined {
     const { body, headers, statusCode, error } = response
     if (!(body instanceof Blob)) {
         return undefined

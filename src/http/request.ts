@@ -1,4 +1,4 @@
-import type { HTTPFormData, HTTPHeaders, HTTPParams, HTTPRequest, HTTPTransportRequest } from "mfront-core"
+import type { HTTPFormData, HTTPHeaders, HTTPParams, HTTPRequest, PreparedHTTPRequest } from "mfront-core"
 
 function toFormData(data: HTTPFormData): FormData {
     if (data instanceof FormData) {
@@ -35,7 +35,7 @@ function encodeForm(form: HTTPParams | URLSearchParams): string {
     return fields.toString()
 }
 
-export function prepareRequest(url: string, options: HTTPRequest, defaults: { baseURL?: string; timeout?: number; headers?: HTTPHeaders }): HTTPTransportRequest {
+export function prepareRequest(url: string, options: HTTPRequest, defaults: { baseURL?: string; timeout?: number; headers?: HTTPHeaders }): PreparedHTTPRequest {
     const { data, json, text, form, params, signal, onUploadProgress, onDownloadProgress } = options
     const hasJSON = Object.hasOwn(options, "json")
     const bodies = [hasJSON, data !== undefined, text !== undefined, form !== undefined].filter(Boolean).length

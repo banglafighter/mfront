@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { createHTTPClient } from "mfront"
+import { createHTTPClient } from "./http-fixtures.mjs"
 
 function success(body) {
     return { statusCode: 200, headers: {}, body }

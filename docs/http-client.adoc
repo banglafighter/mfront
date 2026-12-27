@@ -38,7 +38,7 @@ interceptors still apply. Only send requests to trusted destinations.
 
 == Integration
 
-The default transport is Axios. Supply `transport` to replace it. Supply
+Override `MAdapter.setHTTPClient` to select another client. Supply
 `processor` to wrap JSON and interpret backend-specific fields such as
 pagination or validation errors. Without a processor the client returns the
 response body unchanged. Generic response types do not validate remote values.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { createHTTPClient } from "mfront"
+import { createHTTPClient } from "./http-fixtures.mjs"
 
 test("requests run in order and observers see processed results in reverse order", async () => {
     const events = []

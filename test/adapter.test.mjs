@@ -1,9 +1,10 @@
+import { registerAdapter } from "./http-fixtures.mjs"
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import {
-    createElement, createHTTPClient, MAdapter, MFrontAdapterProvider, MFrontException,
-    registerAdapter, useHTTPClient, useLoadingCount, useMFrontAdapter,
+    createElement, createHTTPClient, DefaultAdapter, MFrontAdapterProvider, MFrontException,
+    useHTTPClient, useLoadingCount, useMFrontAdapter,
 } from "mfront"
 
 function render(adapter, children) {
@@ -22,7 +23,7 @@ test("registration reuses one client in services, components and central UI", as
         clients.push(useHTTPClient())
         return useMFrontAdapter().uiAdapterData.label
     }
-    class CustomAdapter extends MAdapter {
+    class CustomAdapter extends DefaultAdapter {
         setHTTPClient(options) {
             created++
             return super.setHTTPClient(options)
@@ -46,7 +47,7 @@ test("registration reuses one client in services, components and central UI", as
 
 test("nested applications resolve the nearest client and allow a replacement", () => {
     const custom = createHTTPClient()
-    class CustomAdapter extends MAdapter {
+    class CustomAdapter extends DefaultAdapter {
         setHTTPClient() { return custom }
     }
     const outer = registerAdapter()
@@ -77,7 +78,7 @@ test("HTTP access outside the provider explains how to register the client", () 
 })
 
 test("application loading is isolated, respects hidden work and preserves existing callbacks", async () => {
-    class AppAdapter extends MAdapter {
+    class AppAdapter extends DefaultAdapter {
         setCentralUI() { return createElement(Loading) }
     }
     const pending = Promise.withResolvers()
@@ -117,10 +118,31 @@ test("application loading is isolated, respects hidden work and preserves existi
 })
 
 test("the adapter can supply a Suspense fallback", () => {
-    class CustomAdapter extends MAdapter {
+    class CustomAdapter extends DefaultAdapter {
         setSuspense() { return "pending" }
     }
     const pending = new Promise(() => {})
     function Waiting() { throw pending }
     assert.equal(render(registerAdapter({ adapter: new CustomAdapter() }), createElement(Waiting)), "pending")
+})
+
+test("registration reads all five application adapter methods once", () => {
+    const calls = []
+    const client = createHTTPClient()
+    class AppAdapter extends DefaultAdapter {
+        setCentralUI() { calls.push("central"); return "central" }
+        setSuspense() { calls.push("suspense"); return "pending" }
+        setUIAdapter() { calls.push("ui"); return { action: {} } }
+        setHTTPClient() { calls.push("http"); return client }
+        setStaticConfig() { calls.push("static"); return { menus: ["Home"] } }
+    }
+    const app = registerAdapter({ adapter: new AppAdapter(), staticConfig: { menus: ["Fallback"] } })
+    assert.deepEqual(calls.sort(), ["central", "http", "static", "suspense", "ui"])
+    assert.equal(app.centralUI, "central")
+    assert.equal(app.suspense, "pending")
+    assert.deepEqual(app.uiAdapterData, { action: {} })
+    assert.equal(app.httpClient, client)
+    assert.deepEqual(app.context.get().staticConfig, { menus: ["Home"] })
+    assert.equal(new DefaultAdapter().setStaticConfig(), undefined)
+    assert.deepEqual(registerAdapter({ staticConfig: { id: 1 } }).context.get().staticConfig, { id: 1 })
 })

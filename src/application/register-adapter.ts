@@ -1,7 +1,7 @@
 import type { HTTPClient, MAppConfig, UINode } from "mfront-core"
 import { createAppState, type AppContextStore } from "./app-context.ts"
 import type { HTTPClientOptions } from "../http/create-http-client.ts"
-import { MAdapter } from "./m-adapter.ts"
+import { DefaultAdapter, type MAdapter } from "./m-adapter.ts"
 
 export interface AdapterOptions<TConfig extends object = object, TUI = unknown> {
     config?: MAppConfig<TConfig>
@@ -21,8 +21,8 @@ export interface MFrontAdapterData<TUI = unknown> {
 }
 
 export function registerAdapter<TConfig extends object = object, TUI = unknown>(options: AdapterOptions<TConfig, TUI> = {}): MFrontAdapterData<TUI> {
-    const { adapter = new MAdapter<TUI>(), config, http } = options
-    const state = createAppState(config, options.staticConfig)
+    const { adapter = new DefaultAdapter<TUI>(), config, http } = options
+    const state = createAppState(config, adapter.setStaticConfig() ?? options.staticConfig)
     const httpClient = adapter.setHTTPClient({
         ...http,
         get baseURL() {

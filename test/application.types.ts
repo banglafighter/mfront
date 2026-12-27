@@ -1,9 +1,9 @@
-import { MAdapter, MFront, MRoute, useAppContext, useBrowserStorage, useNavigation } from "mfront"
+import { DefaultAdapter, MFront, MRoute, useAppContext, useBrowserStorage, useNavigation } from "mfront"
 
 function checkApplication(root: HTMLElement, route: MRoute) {
     const config = { currency: "BDT", defaultTitle: "Starter" }
     const staticConfig = { menus: ["Home"] }
-    const app = MFront.boot({ viewHolder: root, registry: { config, staticConfig, route, adapter: new MAdapter() } })
+    const app = MFront.boot({ viewHolder: root, registry: { config, staticConfig, route, adapter: new DefaultAdapter() } })
     const state = app.context.get()
     const currency: string = state.config.currency
     state.setConfig({ currency: "USD" })

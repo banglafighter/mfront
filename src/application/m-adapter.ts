@@ -1,9 +1,21 @@
-import type { HTTPClient, UINode } from "mfront-core"
-import { createHTTPClient, type HTTPClientOptions } from "../http/create-http-client.ts"
+import type { HTTPClient, MStaticConfig, UINode } from "mfront-core"
+import type { HTTPClientOptions } from "../http/abstract-http-client.ts"
+import { AxiosHTTPClient } from "../http/axios-http-client.ts"
 
-export class MAdapter<TUI = unknown> {
+export abstract class MAdapter<TUI = unknown, TStatic extends object = object> {
+    abstract setCentralUI(): UINode
+    abstract setSuspense(): UINode
+    abstract setUIAdapter(): TUI
+    abstract setHTTPClient(options: HTTPClientOptions): HTTPClient
+
+    setStaticConfig(): MStaticConfig<TStatic> | undefined {
+        return undefined
+    }
+}
+
+export class DefaultAdapter<TUI = unknown> extends MAdapter<TUI | undefined> {
     setHTTPClient(options: HTTPClientOptions): HTTPClient {
-        return createHTTPClient(options)
+        return new AxiosHTTPClient(options)
     }
 
     setUIAdapter(): TUI | undefined {

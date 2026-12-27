@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { registerAdapter } from "mfront"
+import { registerAdapter } from "./http-fixtures.mjs"
 
 test("context patches, subscriptions and HTTP defaults stay local to a registration", async () => {
     const first = registerAdapter({
