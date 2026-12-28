@@ -1,9 +1,9 @@
 import { MFrontException } from "mfront-core"
 import { createElement, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "mfront-runtime"
 import { createBrowserRouter, createRoot, Outlet, PageTitleContext, RouterProvider, useMatches } from "mfront-runtime/browser"
-import type { AppContextStore } from "./app-context.ts"
+import { attachContext, createAppState, type AppContextStore } from "./app-context.ts"
 import { MFrontAdapterProvider } from "./adapter-provider.ts"
-import { registerAdapter } from "./register-adapter.ts"
+import { initializeAdapter, type MFrontAdapterData } from "./register-adapter.ts"
 import type { MRegistry } from "./m-registry.ts"
 
 export interface BootOptions<R extends MRegistry = MRegistry> {
@@ -22,11 +22,12 @@ function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommi
         throw new MFrontException("MFront.boot requires a view holder")
     }
     const { route } = registry
-    const adapter = registerAdapter(registry)
-    const context = adapter.context as AppContextStore<R["config"], StaticSettings<R>>
+    const state = createAppState(registry.config)
+    const context = state.context as AppContextStore<R["config"], StaticSettings<R>>
+    let adapter: MFrontAdapterData
 
     const originalTitle = document.title
-    const getDefaultTitle = () => adapter.context.get().config.defaultTitle
+    const getDefaultTitle = () => state.context.get().config.defaultTitle
 
     function Application() {
         const defaultTitle = useSyncExternalStore(context.subscribe, getDefaultTitle, getDefaultTitle)
@@ -49,17 +50,32 @@ function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommi
         return createElement(MFrontAdapterProvider, { adapter }, content)
     }
 
-    const router = createBrowserRouter([{ Component: Application, children: route.getRouteMapping() }], { basename })
-    const root = createRoot(viewHolder)
-    root.render(createElement(RouterProvider, { router }))
-    return {
-        registry,
-        context,
-        httpClient: adapter.httpClient,
-        unmount() {
-            root.unmount()
-            router.dispose()
-        },
+    const detach = attachContext(state.context)
+    let router: ReturnType<typeof createBrowserRouter> | undefined
+    function dispose() {
+        detach()
+        router?.dispose()
+    }
+    try {
+        adapter = initializeAdapter(registry, state)
+        router = createBrowserRouter([{ Component: Application, children: route.getRouteMapping() }], { basename: basename ?? route.setBaseUrl() ?? undefined })
+        const root = createRoot(viewHolder)
+        root.render(createElement(RouterProvider, { router }))
+        return {
+            registry,
+            context,
+            httpClient: adapter.httpClient,
+            unmount() {
+                try {
+                    root.unmount()
+                } finally {
+                    dispose()
+                }
+            },
+        }
+    } catch (error) {
+        dispose()
+        throw error
     }
 }
 

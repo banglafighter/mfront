@@ -1,9 +1,23 @@
 import { MFrontException, type UIComponent } from "mfront-core"
 import { createElement } from "mfront-runtime"
 import { Outlet, type RouteObject } from "mfront-runtime/browser"
+import { MFrontConst, type MRegistryOptions } from "../application/registry-options.ts"
 
-export type PageComponent = UIComponent<object>
-export type LayoutComponent = UIComponent<object>
+const RequiredLayoutName = {
+    privateLayout: "private",
+    publicLayout: "public",
+    defaultLayout: "default",
+    authLayout: "auth",
+} as const
+
+export type PageComponent<P = object> = UIComponent<P>
+export type LayoutComponent<P = object> = UIComponent<P>
+
+export interface RouteData {
+    layoutName: string
+    layout: LayoutComponent
+    pages?: RoutePage[]
+}
 
 export interface RoutePage {
     url: string
@@ -11,6 +25,10 @@ export interface RoutePage {
     pageKey?: string
     title?: string
     handle?: unknown
+}
+
+function Unauthorized() {
+    return createElement("h1", { role: "alert" }, "Unauthorized")
 }
 
 function NotFound() {
@@ -26,7 +44,57 @@ export abstract class MRoute {
     private readonly pages = new Map<string, RoutePage[]>()
     private readonly paths = new Map<string, RoutePage>()
 
+    readonly options: MRegistryOptions
+
+    constructor(options: MRegistryOptions = { platform: "web" }) {
+        this.options = options
+    }
+
+    isMobile() {
+        return this.getPlatform() === "mobile"
+    }
+
+    isWeb() {
+        return this.getPlatform() === "web"
+    }
+
+    getPlatform() {
+        return this.options.platform
+    }
+
     abstract registerRoute(route: MRoute): void
+
+    setBaseUrl(): string | null {
+        return null
+    }
+
+    setPrivateLayout(): LayoutComponent | null {
+        return null
+    }
+
+    setAuthLayout(): LayoutComponent | null {
+        return null
+    }
+
+    setOtherLayout(): void {}
+
+    setUnauthorizedPage(): PageComponent {
+        return Unauthorized
+    }
+
+    initAllLayout() {
+        this.setLayout(RequiredLayoutName.publicLayout, this.setPublicLayout())
+        const privateLayout = this.setPrivateLayout()
+        if (privateLayout) {
+            this.setLayout(RequiredLayoutName.privateLayout, privateLayout)
+        }
+        this.setLayout(RequiredLayoutName.defaultLayout, this.setDefaultLayout())
+        const authLayout = this.setAuthLayout()
+        if (authLayout) {
+            this.setLayout(RequiredLayoutName.authLayout, authLayout)
+        }
+        this.setOtherLayout()
+    }
 
     setDefaultLayout(): LayoutComponent {
         return Outlet
@@ -49,12 +117,18 @@ export abstract class MRoute {
     }
 
     setLayout(name: string, layout: LayoutComponent) {
-        this.layouts.set(name, layout)
+        if (!this.layouts.has(name)) {
+            this.layouts.set(name, layout)
+        }
+        return this
     }
 
     addRoute(layout: string, page: RoutePage) {
         if (!this.layouts.has(layout)) {
-            throw new MFrontException("Unknown route layout: " + layout)
+            if (!this.layouts.has(RequiredLayoutName.defaultLayout)) {
+                throw new MFrontException("Unknown route layout: " + layout)
+            }
+            layout = RequiredLayoutName.defaultLayout
         }
         if (this.paths.has(page.url)) {
             throw new MFrontException("Duplicate route: " + page.url)
@@ -63,25 +137,30 @@ export abstract class MRoute {
         const entries = this.pages.get(layout) ?? []
         entries.push(page)
         this.pages.set(layout, entries)
+        return this
+    }
+
+    addPrivateRoute(page: RoutePage) {
+        this.addRoute(RequiredLayoutName.privateLayout, page)
+    }
+
+    addAuthRoute(page: RoutePage) {
+        this.addRoute(RequiredLayoutName.authLayout, page)
     }
 
     addPublicRoute(page: RoutePage) {
-        this.addRoute("public", page)
+        this.addRoute(RequiredLayoutName.publicLayout, page)
     }
 
     addDefaultRoute(page: RoutePage) {
-        this.addRoute("default", page)
+        this.addRoute(RequiredLayoutName.defaultLayout, page)
     }
 
     getRouteMapping(): RouteObject[] {
         this.paths.clear()
         this.pages.clear()
-        this.setLayout("default", this.setDefaultLayout())
-        this.setLayout("public", this.setPublicLayout())
+        this.initAllLayout()
         this.registerRoute(this)
-        if (!this.paths.has("*")) {
-            this.addDefaultRoute({ url: "*", component: this.setNotFoundPage() })
-        }
 
         const ErrorBoundary = this.setErrorPage()
         const routes: RouteObject[] = []
@@ -97,6 +176,16 @@ export abstract class MRoute {
                     handle: page.handle,
                 })),
             })
+        }
+        const fallback: RouteObject[] = []
+        if (!this.paths.has("*")) {
+            fallback.push({ id: "page:*", path: "*", element: createElement(this.setNotFoundPage()) })
+        }
+        if (!this.paths.has(MFrontConst.unauthorizedUrl)) {
+            fallback.push({ id: "page:" + MFrontConst.unauthorizedUrl, path: MFrontConst.unauthorizedUrl, element: createElement(this.setUnauthorizedPage()) })
+        }
+        if (fallback.length) {
+            routes.push({ ErrorBoundary, children: fallback })
         }
         return routes
     }

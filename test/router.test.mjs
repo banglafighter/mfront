@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { MFront, MRoute } from "mfront"
+import { MFront, MFrontConst, MRoute } from "mfront"
 
 const layout = () => null
 const page = () => null
@@ -24,12 +24,47 @@ test("route registration keeps the public layout, view and fallback across boots
     }
 })
 
+test("a layout registered before boot remains available to route registration", () => {
+    const routes = new Routes().setLayout("public", page)
+    assert.equal(routes.getRouteMapping()[0].Component, page)
+})
+
 test("invalid routes and missing mount points fail early", () => {
     const routes = new Routes()
     routes.getRouteMapping()
     assert.throws(() => routes.addPublicRoute({ url: "/", component: page }), /Duplicate route/)
-    assert.throws(() => routes.addRoute("unknown", { url: "/x", component: page }), /Unknown route layout/)
+    assert.throws(() => new Routes().addRoute("unknown", { url: "/x", component: page }), /Unknown route layout/)
     assert.throws(() => MFront.boot({ viewHolder: null }), /view holder/)
+})
+
+test("SEMS layouts, default fallback, platform and independent error pages survive repeated registration", () => {
+    const privateLayout = () => null
+    const authLayout = () => null
+    const special = () => null
+    const denied = () => null
+    class App extends MRoute {
+        setPrivateLayout() { return privateLayout }
+        setAuthLayout() { return authLayout }
+        setDefaultLayout() { return layout }
+        setOtherLayout() { this.setLayout("custom", special).setLayout("custom", layout) }
+        setUnauthorizedPage() { return denied }
+        registerRoute(route) {
+            route.addPrivateRoute({ url: "/dashboard", component: page, pageKey: "home" })
+            route.addAuthRoute({ url: "/login", component: page })
+            route.addRoute("custom", { url: "/custom", component: page }).addRoute("missing", { url: "/fallback", component: page })
+        }
+    }
+    const app = new App({ platform: "mobile", appType: "Admission" })
+    assert.equal(app.isMobile(), true)
+    assert.equal(app.isWeb(), false)
+    assert.equal(app.options.appType, "Admission")
+    assert.equal(new Routes().getPlatform(), "web")
+    for (const mapping of [app.getRouteMapping(), app.getRouteMapping()]) {
+        assert.deepEqual(mapping.map(entry => entry.Component), [privateLayout, authLayout, special, layout, undefined])
+        assert.equal(mapping[0].children[0].element.key, "home")
+        assert.equal(mapping[3].children[0].path, "/fallback")
+        assert.equal(mapping[4].children.find(entry => entry.path === MFrontConst.unauthorizedUrl).element.type, denied)
+    }
 })
 
 test("page titles and error boundaries leave route handles and the 404 page intact", () => {

@@ -11,6 +11,7 @@ test("applications can use core utilities and React together through mfront", ()
 
 test("the public runtime surface is explicit", () => {
     const expected = [
+        "MFrontConst", "MConfigDefault", "ENV_KEY", "envValue", "envAppConfig", "UIFragment", "uiCloneElement",
         "MFrontException", "ObjectUtil", "StringUtil", "createStore", "AxiosHTTPClient", "AbstractHTTPClient", "createHTTPClient", "createEnv", "env", "EnvKey",
         "MAdapter", "DefaultAdapter", "registerAdapter", "MFrontAdapterProvider", "useMFrontAdapter", "useHTTPClient", "useViewHTTPClient", "useLoadingCount",
         "MFront", "useAppContext", "MRoute", "useRouteRequest", "useRouteNav", "useRouteHandle",

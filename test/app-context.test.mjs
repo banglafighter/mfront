@@ -1,6 +1,44 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { registerAdapter } from "./http-fixtures.mjs"
+import { DefaultAdapter, MFront, useAppContext } from "mfront"
+import { attachContext } from "../src/application/app-context.ts"
+
+test("services resolve one active app and cannot accidentally read another app", () => {
+    const first = registerAdapter({ config: { defaultTitle: "One" } })
+    const detach = attachContext(first.context)
+    try {
+        assert.equal(useAppContext.get().config.defaultTitle, "One")
+        const other = attachContext(registerAdapter().context)
+        try {
+            assert.throws(() => useAppContext.get(), /one active application/)
+        } finally {
+            other()
+        }
+        assert.equal(useAppContext.get(), first.context.get())
+    } finally {
+        detach()
+    }
+    assert.throws(() => useAppContext.get(), /one active application/)
+})
+
+test("boot exposes config and UI actions to the HTTP adapter and cleans up a failed boot", () => {
+    class Adapter extends DefaultAdapter {
+        setUIAdapter() { return { action: { title: () => useAppContext.get().config.defaultTitle } } }
+        setHTTPClient() {
+            assert.equal(useAppContext.get().uiAction.title(), "School")
+            throw new Error("Stop before mounting")
+        }
+    }
+    globalThis.document = { title: "" }
+    try {
+        const registry = { config: { defaultTitle: "School" }, adapter: new Adapter() }
+        assert.throws(() => MFront.boot({ viewHolder: {}, registry }), /Stop before mounting/)
+        assert.throws(() => useAppContext.get(), /one active application/)
+    } finally {
+        delete globalThis.document
+    }
+})
 
 test("context patches, subscriptions and HTTP defaults stay local to a registration", async () => {
     const first = registerAdapter({

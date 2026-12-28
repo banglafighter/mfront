@@ -1,6 +1,22 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { createEnv, env, EnvKey } from "mfront"
+import { createEnv, env, EnvKey, ENV_KEY, envValue, envAppConfig } from "mfront"
+
+test("SEMS readers accept runtime settings without altering the strict Vite reader", () => {
+    globalThis.MFRONT_TEST_URL = "/runtime"
+    globalThis.__APP_CONFIG__ = { flag: false, count: 0 }
+    try {
+        assert.equal(ENV_KEY, EnvKey)
+        assert.equal(envValue("MFRONT_TEST_URL"), "/runtime")
+        assert.equal(env.get("MFRONT_TEST_URL"), undefined)
+        assert.equal(envAppConfig("flag", true), false)
+        assert.equal(envAppConfig("count", 1), 0)
+        assert.equal(envAppConfig("missing", "fallback"), "fallback")
+    } finally {
+        delete globalThis.MFRONT_TEST_URL
+        delete globalThis.__APP_CONFIG__
+    }
+})
 
 test("the reader works outside Vite and ignores inherited and process values", () => {
     assert.equal(env.app, undefined)

@@ -1,8 +1,12 @@
-import { createStore, type MAppConfig, type MConfig, type MStaticConfig } from "mfront-core"
+import { createStore, MFrontException, type MAppConfig, type MConfig, type MStaticConfig } from "mfront-core"
 import { useSyncExternalStore } from "mfront-runtime"
 import { useMFrontAdapter } from "./adapter-provider.ts"
 
+export interface AppUIActions {}
+
 export interface AppContext<C extends object = object, S extends object = object> {
+    readonly uiAction?: Partial<AppUIActions>
+    setUiAction(actions: Partial<AppUIActions>): void
     readonly config: Readonly<MAppConfig<C>>
     readonly staticConfig?: MStaticConfig<S>
     readonly loadingCount: number
@@ -23,6 +27,7 @@ export function createAppState(config: MConfig = {}, staticConfig?: object) {
     const store = createStore<AppContext>(set => ({
         config,
         staticConfig,
+        setUiAction: actions => set(state => ({ uiAction: { ...state.uiAction, ...actions } })),
         loadingCount: 0,
         setConfig: patch => set(state => ({ config: { ...state.config, ...patch } })),
         setStaticConfig: patch => set(state => ({ staticConfig: { ...state.staticConfig, ...patch } })),
@@ -47,10 +52,27 @@ export function createAppState(config: MConfig = {}, staticConfig?: object) {
     }
 }
 
-export function useAppContext<C extends object = object, S extends object = object>(): AppContext<C, S>
-export function useAppContext<T>(select: (context: AppContext) => T): T
-export function useAppContext<T>(select?: (context: AppContext) => T): AppContext | T {
+const applications = new Set<AppContextStore>()
+
+export function attachContext(context: AppContextStore) {
+    applications.add(context)
+    return () => applications.delete(context)
+}
+
+function getContext<C extends object = object, S extends object = object>(): AppContext<C, S> {
+    const context = applications.values().next().value
+    if (!context || applications.size !== 1) {
+        throw new MFrontException("useAppContext.get() requires one active application. Use app.context.get() for a specific application.")
+    }
+    return context.get() as AppContext<C, S>
+}
+
+function useContextState<C extends object = object, S extends object = object>(): AppContext<C, S>
+function useContextState<T>(select: (context: AppContext) => T): T
+function useContextState<T>(select?: (context: AppContext) => T): AppContext | T {
     const { context } = useMFrontAdapter()
     const state = useSyncExternalStore(context.subscribe, context.get, context.get)
     return select ? select(state) : state
 }
+
+export const useAppContext = Object.assign(useContextState, { get: getContext })

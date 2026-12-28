@@ -1,4 +1,21 @@
-import { DefaultAdapter, MFront, MRoute, useAppContext, useBrowserStorage, useNavigation } from "mfront"
+import { DefaultAdapter, MFront, MRoute, useAppContext, useBrowserStorage, useNavigation, type MRegistryOptions, type RouteData, type UIPlatform } from "mfront"
+
+class PortalRoutes extends MRoute {
+    override setPrivateLayout() { return () => null }
+    override setAuthLayout() { return () => null }
+    override setBaseUrl() { return "/portal" }
+    override registerRoute(route: MRoute) {
+        route.addPrivateRoute({ url: "/profile", component: () => null })
+        route.addAuthRoute({ url: "/login", component: () => null })
+    }
+}
+
+function checkPortal(options: MRegistryOptions, data: RouteData) {
+    const routes = new PortalRoutes(options)
+    const platform: UIPlatform = routes.getPlatform()
+    routes.setLayout(data.layoutName, data.layout).addRoute(data.layoutName, { url: "/help", component: () => null })
+    const title: string | undefined = useAppContext.get().config.defaultTitle
+}
 
 function checkApplication(root: HTMLElement, route: MRoute) {
     const config = { currency: "BDT", defaultTitle: "Starter" }
