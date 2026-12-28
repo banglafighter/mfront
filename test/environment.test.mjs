@@ -18,6 +18,21 @@ test("SEMS readers accept runtime settings without altering the strict Vite read
     }
 })
 
+test("primitive fallbacks determine runtime types for environment and app settings", t => {
+    globalThis.MFRONT_TEST_PORT = "1204"
+    globalThis.__APP_CONFIG__ = { enabled: "false", port: "1204", invalid: "bad", blank: " " }
+    t.after(() => {
+        delete globalThis.MFRONT_TEST_PORT
+        delete globalThis.__APP_CONFIG__
+    })
+    assert.equal(envValue("MFRONT_TEST_PORT", 0), 1204)
+    assert.equal(envValue("MFRONT_TEST_PORT", ""), "1204")
+    assert.equal(envAppConfig("enabled", true), false)
+    assert.equal(envAppConfig("port", 0), 1204)
+    assert.equal(envAppConfig("invalid", 3000), 3000)
+    assert.equal(envAppConfig("blank", 3000), 3000)
+})
+
 test("the reader works outside Vite and ignores inherited and process values", () => {
     assert.equal(env.app, undefined)
     assert.equal(env.get("PATH"), undefined)

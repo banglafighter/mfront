@@ -1,4 +1,5 @@
-export type UIPlatform = "web" | "mobile"
+export const Platform = { web: "web", mobile: "mobile" } as const
+export type UIPlatform = typeof Platform[keyof typeof Platform]
 
 export interface MRegistryOptions {
     platform: UIPlatform

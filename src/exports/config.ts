@@ -6,29 +6,52 @@ export type { MConfig, MAppConfig, MStaticConfig } from "mfront-core"
 export interface MConfigDefault extends MConfig {}
 export class MConfigDefault {}
 
-export function envValue<T = unknown>(key: string): T | undefined
-export function envValue<T>(key: string, fallback: T): T
+function readSetting(value: unknown, fallback: unknown): unknown {
+    if (value === undefined) {
+        return fallback
+    }
+    if (typeof fallback === "number") {
+        const number = typeof value === "string" && value.trim() ? Number(value) : value
+        return Number.isFinite(number) ? number : fallback
+    }
+    if (typeof fallback === "boolean") {
+        const flag = typeof value === "string" ? value.trim().toLowerCase() : value
+        if (flag === true || flag === "true" || flag === "1" || flag === 1) {
+            return true
+        }
+        if (flag === false || flag === "false" || flag === "0" || flag === 0) {
+            return false
+        }
+        return fallback
+    }
+    if (typeof fallback === "string" && typeof value !== "string") {
+        return fallback
+    }
+    return value
+}
+
+export function envValue(key: string, fallback: number): number
+export function envValue(key: string, fallback: boolean): boolean
+export function envValue(key: string, fallback: string): string
+export function envValue(key: string, fallback?: unknown): unknown
 export function envValue(key: string, fallback?: unknown): unknown {
     const value = key === "__APP_CONFIG__" ? env.app : env.get(key)
-    if (value !== undefined) {
-        return value
+    if (value === undefined && Object.hasOwn(globalThis, key)) {
+        return readSetting(Reflect.get(globalThis, key), fallback)
     }
-    if (Object.hasOwn(globalThis, key)) {
-        const globalValue = Reflect.get(globalThis, key)
-        if (globalValue !== undefined) {
-            return globalValue
-        }
-    }
-    return fallback
+    return readSetting(value, fallback)
 }
 
 export function envAppConfig(): Record<string, unknown>
-export function envAppConfig<T = unknown>(key: string): T | undefined
-export function envAppConfig<T>(key: string, fallback: T): T
+export function envAppConfig(key: string, fallback: number): number
+export function envAppConfig(key: string, fallback: boolean): boolean
+export function envAppConfig(key: string, fallback: string): string
+export function envAppConfig(key: string, fallback?: unknown): unknown
 export function envAppConfig(key?: string, fallback?: unknown) {
-    const config = envValue<Record<string, unknown>>("__APP_CONFIG__") ?? {}
+    const value = envValue("__APP_CONFIG__")
+    const config = value && typeof value === "object" && !Array.isArray(value) ? value : {}
     if (key === undefined) {
         return config
     }
-    return Object.hasOwn(config, key) && config[key] !== undefined ? config[key] : fallback
+    return Object.hasOwn(config, key) ? readSetting(Reflect.get(config, key), fallback) : fallback
 }

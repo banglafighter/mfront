@@ -1,4 +1,4 @@
-export { MAdapter, DefaultAdapter } from "../application/m-adapter.ts"
+export { MAdapter, DefaultAdapter, type AppAdapterTypes } from "../application/m-adapter.ts"
 export { registerAdapter, type AdapterOptions, type MFrontAdapterData } from "../application/register-adapter.ts"
 export { MFrontAdapterProvider, useMFrontAdapter, useLoadingCount, type MFrontAdapterProviderProps } from "../application/adapter-provider.ts"
 export { MFront, type BootOptions } from "../application/mfront.ts"

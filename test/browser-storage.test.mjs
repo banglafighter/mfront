@@ -16,6 +16,10 @@ test("storage preserves JSON, string types, UTF-8 Base64 and separate sessions",
     globalThis.window = { localStorage: memory(), sessionStorage: memory() }
     t.after(() => { delete globalThis.window })
     const local = browserStorage()
+    window.localStorage.setItem("legacy", btoa("café"))
+    assert.equal(local.get("legacy", { decodeBase64: true }), "café")
+    window.localStorage.setItem("legacy", btoa(JSON.stringify({ text: "mañana" })))
+    assert.deepEqual(local.get("legacy", { decodeBase64: true }), { text: "mañana" })
     const session = browserStorage("session")
     for (const value of ["", "false", "null", "123", false, 0, { label: "বাংলা" }]) {
         assert.equal(local.set("key", value), true)

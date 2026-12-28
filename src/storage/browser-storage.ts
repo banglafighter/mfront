@@ -23,7 +23,12 @@ function encode(value: string) {
 
 function decode(value: string) {
     const bytes = atob(value)
-    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes, char => char.charCodeAt(0)))
+    try {
+        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(bytes, char => char.charCodeAt(0)))
+    } catch {
+        // SEMS encoded Latin-1 strings directly with btoa.
+        return bytes
+    }
 }
 
 export function browserStorage(type: StorageType = "local") {

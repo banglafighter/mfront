@@ -29,6 +29,20 @@ test("a layout registered before boot remains available to route registration", 
     assert.equal(routes.getRouteMapping()[0].Component, page)
 })
 
+test("explicit pages survive rebuilds, share the URL index and keep their titles", () => {
+    const routes = new Routes().setLayout("custom", layout)
+    routes.addRoute("custom", { url: "/early", component: page, title: "Early" })
+    for (let i = 0; i < 2; i++) {
+        const children = routes.getRouteMapping().flatMap(entry => entry.children)
+        const early = children.filter(child => child.path === "/early")
+        assert.equal(early.length, 1)
+        assert.equal(routes.getPageTitle(early[0].id), "Early")
+        assert.equal(children.filter(child => child.path === "/").length, 1)
+    }
+    const duplicate = new Routes().setLayout("custom", layout).addRoute("custom", { url: "/", component: page })
+    assert.throws(() => duplicate.getRouteMapping(), /Duplicate route/)
+})
+
 test("invalid routes and missing mount points fail early", () => {
     const routes = new Routes()
     routes.getRouteMapping()

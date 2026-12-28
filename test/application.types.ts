@@ -1,4 +1,4 @@
-import { DefaultAdapter, MFront, MRoute, useAppContext, useBrowserStorage, useNavigation, type MRegistryOptions, type RouteData, type UIPlatform } from "mfront"
+import { DefaultAdapter, MFront, MRoute, useAppContext, useBrowserStorage, useNavigation, envValue, envAppConfig, type MRegistryOptions, type RouteData, type UIPlatform } from "mfront"
 
 class PortalRoutes extends MRoute {
     override setPrivateLayout() { return () => null }
@@ -15,6 +15,13 @@ function checkPortal(options: MRegistryOptions, data: RouteData) {
     const platform: UIPlatform = routes.getPlatform()
     routes.setLayout(data.layoutName, data.layout).addRoute(data.layoutName, { url: "/help", component: () => null })
     const title: string | undefined = useAppContext.get().config.defaultTitle
+    const port: number = envValue("PORT", 0)
+    const enabled: boolean = envAppConfig("enabled", false)
+    useAppContext.set(state => ({ config: { ...state.config, defaultTitle: "Portal" } }))
+    const off = useAppContext.subscribe(state => state.loadingCount, count => count.toFixed())
+    off()
+    // @ts-expect-error A numeric fallback returns a number.
+    const invalid: string = envValue("PORT", 0)
 }
 
 function checkApplication(root: HTMLElement, route: MRoute) {

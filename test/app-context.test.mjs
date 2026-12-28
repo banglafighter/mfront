@@ -4,6 +4,30 @@ import { registerAdapter } from "./http-fixtures.mjs"
 import { DefaultAdapter, MFront, useAppContext } from "mfront"
 import { attachContext } from "../src/application/app-context.ts"
 
+test("context owns its config and supports partial updates and selected subscriptions", () => {
+    const config = { defaultTitle: "School" }
+    const { context } = registerAdapter({ config })
+    const detach = attachContext(context)
+    try {
+        config.defaultTitle = "External"
+        assert.equal(useAppContext.get().config.defaultTitle, "School")
+        const titles = []
+        const changes = []
+        const off = useAppContext.subscribe(state => state.config.defaultTitle, (next, old) => titles.push([next, old]))
+        const all = useAppContext.subscribe(state => changes.push(state.loadingCount))
+        useAppContext.set({ loadingCount: 2 })
+        useAppContext.get().stopLoading()
+        useAppContext.set(state => ({ config: { ...state.config, defaultTitle: "Portal" } }))
+        off()
+        all()
+        context.get().setConfig({ defaultTitle: "After unsubscribe" })
+        assert.deepEqual(titles, [["Portal", "School"]])
+        assert.deepEqual(changes, [2, 1, 1])
+    } finally {
+        detach()
+    }
+})
+
 test("services resolve one active app and cannot accidentally read another app", () => {
     const first = registerAdapter({ config: { defaultTitle: "One" } })
     const detach = attachContext(first.context)
@@ -72,6 +96,8 @@ test("manual work cannot stop the HTTP loading indicator", async () => {
     stopLoading()
     stopLoading()
     stopLoading()
+    assert.equal(adapter.context.get().loadingCount, 1)
+    adapter.context.set({ loadingCount: 0 })
     assert.equal(adapter.context.get().loadingCount, 1)
     pending.resolve({ statusCode: 200, body: true, headers: {} })
     await result

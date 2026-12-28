@@ -1,5 +1,5 @@
 import { MFrontException } from "mfront-core"
-import { createElement, Suspense, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "mfront-runtime"
+import { createElement, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "mfront-runtime"
 import { createBrowserRouter, createRoot, Outlet, PageTitleContext, RouterProvider, useMatches } from "mfront-runtime/browser"
 import { attachContext, createAppState, type AppContextStore } from "./app-context.ts"
 import { MFrontAdapterProvider } from "./adapter-provider.ts"
@@ -29,6 +29,18 @@ function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommi
     const originalTitle = document.title
     const getDefaultTitle = () => state.context.get().config.defaultTitle
 
+    function RootCommitObserver({ router }: { router: ReturnType<typeof createBrowserRouter> }) {
+        const notified = useRef(false)
+        useEffect(() => {
+            if (notified.current) {
+                return
+            }
+            notified.current = true
+            onRootCommitted?.()
+        }, [onRootCommitted])
+        return createElement(RouterProvider, { router })
+    }
+
     function Application() {
         const defaultTitle = useSyncExternalStore(context.subscribe, getDefaultTitle, getDefaultTitle)
         const page = useMatches().at(-1)
@@ -42,9 +54,6 @@ function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommi
             document.title = originalTitle
         }, [])
 
-        useEffect(() => {
-            onRootCommitted?.()
-        }, [])
         const outlet = createElement(PageTitleContext.Provider, { value: setPageTitle }, createElement(Outlet))
         const content = adapter.suspense == null ? createElement(Suspense, { fallback: null }, outlet) : outlet
         return createElement(MFrontAdapterProvider, { adapter }, content)
@@ -60,7 +69,7 @@ function boot<R extends MRegistry>({ viewHolder, registry, basename, onRootCommi
         adapter = initializeAdapter(registry, state)
         router = createBrowserRouter([{ Component: Application, children: route.getRouteMapping() }], { basename: basename ?? route.setBaseUrl() ?? undefined })
         const root = createRoot(viewHolder)
-        root.render(createElement(RouterProvider, { router }))
+        root.render(createElement(RootCommitObserver, { router }))
         return {
             registry,
             context,
