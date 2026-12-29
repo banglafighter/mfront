@@ -1,0 +1,291 @@
+= Application configuration and environment values
+
+Import `env` and `ENV_KEY` from `mfront` to read public settings in your application. `mfront-config` selects the environment file and supplies the values at build time.
+
+With the default workspace layout, Vite reads `uienv/.env.development` when serving and `uienv/.env.production` when building. These paths start at the workspace root. A custom mode such as `web:staging` selects `uienv/.env.staging`.
+
+== What does `publicEnvKeys` do?
+
+`publicEnvKeys` is the list of extra environment variable names your application allows browser code to read. Set it in `mfront.config.ts`. Put the values in the environment file.
+
+For example, adding `PAGE_SIZE=25` to an environment file alone leaves `env.get("PAGE_SIZE")` undefined. Once you add `"PAGE_SIZE"` to `publicEnvKeys` and restart Vite, the same call returns the string `"25"`. Use `env.number("PAGE_SIZE", 10)` to get the number `25`.
+
+* `API_BASE_URL` and `ASSETS_BASE_URL` are always allowed. You can omit `publicEnvKeys` if those are the only settings you need.
+* Names match exactly. Allowing `PAGE_SIZE` does not expose `PAGE_SIZE_MAX`. A `VITE_` prefix alone does not expose a key through MFront.
+* An allowed key with no value defined is still missing. Adding a constant to `ENV_KEY` or a local object only gives the name a reusable label.
+* Start a key with a letter or underscore. Use letters, digits and underscores after that. The names `PORT`, `+__APP_CONFIG__+` and `+__proto__+` are reserved.
+
+IMPORTANT: Anyone who receives the browser bundle can read public values. Keep passwords, private tokens and signing keys on the server.
+
+=== Step 1. Supply values
+
+For the following examples, put these settings in `uienv/.env.development`. Use single quotes around the JSON array and double quotes around its strings.
+
+[source,ini]
+----
+API_BASE_URL=https://api.example.com
+APP_NAME=Bookstore
+BANNER=
+PAGE_SIZE=25
+PAGE_SIZE_MAX=100
+ENABLE_REVIEWS=false
+CATEGORIES='["Books","Electronics","Clothing"]'
+----
+
+=== Step 2. Choose what the browser can read
+
+In your application's `mfront.config.ts`, add `publicEnvKeys` to the existing configuration. This example deliberately leaves out `PAGE_SIZE_MAX` and allows `SUPPORT_URL` without defining a value for it.
+
+[source,typescript]
+----
+import { defineConfig } from "mfront-config"
+
+export default defineConfig({
+    name: "starter",
+    platforms: {
+        web: { port: 1204, buildDir: "dist" },
+    },
+    publicEnvKeys: [
+        "APP_NAME",
+        "BANNER",
+        "PAGE_SIZE",
+        "ENABLE_REVIEWS",
+        "CATEGORIES",
+        "SUPPORT_URL",
+    ],
+})
+----
+
+Restart Vite after changing the settings. Rebuild and redeploy to update a compiled application.
+
+=== Step 3. Read the values in application code
+
+[source,typescript]
+----
+import { env, ENV_KEY } from "mfront"
+
+env.get(ENV_KEY.API_BASE_URL) // "https://api.example.com" — allowed by default
+env.get("PAGE_SIZE")          // "25" — allowed and defined
+env.get("PAGE_SIZE_MAX")      // undefined — defined but excluded
+env.get("SUPPORT_URL")        // undefined — allowed but missing
+env.get("BANNER")             // "" — present and empty
+----
+
+== Set application defaults
+
+The starter defines `AppConfig` in `src/config/app-config.ts`. Import the class from your application and the shared types from `mfront`.
+
+[source,typescript]
+----
+import { env, ENV_KEY, type MConfig } from "mfront"
+
+export default class AppConfig implements MConfig {
+    apiBaseUrl = env.string(ENV_KEY.API_BASE_URL, "/")
+    assetsBaseUrl = env.string(ENV_KEY.ASSETS_BASE_URL, "/")
+}
+----
+
+`new AppConfig()` reads the URLs when the class is instantiated. Both default to the site root when missing.
+
+== Access AppConfig
+
+=== Direct access today
+
+From `src/main.tsx`, create an instance and read its properties. Each call to `new AppConfig()` creates a separate instance. Pass the same instance to any code that needs to share it.
+
+[source,typescript]
+----
+import AppConfig from "./config/app-config"
+
+const config = new AppConfig()
+console.log(config.apiBaseUrl)
+console.log(config.assetsBaseUrl)
+----
+
+=== Shared and application-specific properties
+
+`MConfig` defines five optional settings: `apiBaseUrl`, `assetsBaseUrl`, `mobileBreakpoint`, `desktopBreakpoint` and `defaultTitle`. Using `implements MConfig` checks the fields you declare. It does not create missing fields or assign defaults.
+
+`MAppConfig<T>` combines those settings with the fields of your application type. For example, add `currency = "BDT"` to the starter's `AppConfig` class. A function can then read both the application currency and an optional framework title.
+
+[source,typescript]
+----
+import type { MAppConfig } from "mfront"
+import AppConfig from "./config/app-config"
+
+function describeApp(config: MAppConfig<AppConfig>) {
+    return (config.defaultTitle ?? "Starter") + " (" + config.currency + ")"
+}
+
+describeApp(new AppConfig()) // "Starter (BDT)"
+----
+
+=== Planned access through the application context
+
+NOTE: The migration workspace does not yet provide `MRegistry`, `MFront.boot()` or `useAppContext`. The following examples describe the intended API. Use direct access until these features are available.
+
+The registry will create the configuration once. During startup, `MFront.boot()` will make it available through the application context. The following excerpt shows the configuration part of `src/config/app-registry.ts`.
+
+[source,typescript]
+----
+import AppConfig from "./app-config"
+
+export default class AppRegistry {
+    readonly config = new AppConfig()
+}
+----
+
+Inside a React component, select the configuration to receive updates when it changes.
+
+[source,tsx]
+----
+import { useAppContext } from "mfront"
+
+function CurrencyLabel() {
+    const config = useAppContext(state => state.config)
+    return <span>{config.currency}</span>
+}
+----
+
+Outside React, read the current value after startup. This reads the value at the time of the call without subscribing to changes.
+
+[source,typescript]
+----
+import { useAppContext } from "mfront"
+
+function getApiBaseUrl() {
+    return useAppContext.get().config.apiBaseUrl
+}
+----
+
+== Read typed values
+
+Environment values start as strings. Choose a reader explicitly. Fallbacks apply only when the key is missing.
+
+[cols="2,3",options="header"]
+|===
+|Reader |Behavior
+|`env.get(key)` |Returns the string or `undefined`.
+|`env.has(key)` |Returns true if the key has a value, including an empty string.
+|`env.required(key)` |Throws if the value is missing, empty or whitespace.
+|`env.string(key, fallback)` |Preserves the supplied string, including an empty string.
+|`env.number(key, fallback)` |Converts to a finite number. Blank or invalid values throw.
+|`env.boolean(key, fallback)` |Accepts `true`, `false`, `1` and `0`. Ignores case and surrounding spaces. Other values throw.
+|`env.json(key, validate, fallback)` |Parses JSON and checks its structure. Invalid JSON or a failed check throws.
+|`env.app` |Provides the platform, environment, configured port and build directory. It can be undefined outside Vite.
+|===
+
+== Examples for each reader
+
+These examples use the development settings above and the same `env` and `ENV_KEY` imports.
+
+=== env.get() and env.has()
+
+Use `get` for the raw string. Use `has` to distinguish an empty value from a missing one.
+
+[source,typescript]
+----
+env.get("ENABLE_REVIEWS") // "false" (a string)
+env.has("ENABLE_REVIEWS") // true
+env.has("BANNER")         // true
+env.has("SUPPORT_URL")    // false
+----
+
+=== env.required()
+
+Use this when the application cannot continue without a value. The error occurs when the reader is called.
+
+[source,typescript]
+----
+const name = env.required("APP_NAME") // "Bookstore"
+
+// Each of these calls would throw if uncommented.
+// env.required("BANNER")       // Empty
+// env.required("SUPPORT_URL")  // Missing
+----
+
+=== env.string()
+
+[source,typescript]
+----
+env.string("APP_NAME", "Starter")            // "Bookstore"
+env.string("BANNER", "Welcome")              // ""
+env.string("SUPPORT_URL", "/help")           // "/help"
+----
+
+=== env.number()
+
+[source,typescript]
+----
+const pageSize = env.number("PAGE_SIZE", 10) // 25
+const nextPageOffset = pageSize * 2          // 50
+----
+
+Removing `PAGE_SIZE` returns the fallback `10`. Setting `PAGE_SIZE=abc` or leaving the value blank throws a conversion error.
+
+=== env.boolean()
+
+[source,typescript]
+----
+const showReviews = env.boolean("ENABLE_REVIEWS", true) // false
+----
+
+The string `"false"` is truthy in a JavaScript condition. Use `env.boolean()` for feature flags. A value such as `yes` throws an error.
+
+=== env.json()
+
+Supply a validator that checks the parsed value. This example requires an array containing only strings.
+
+[source,typescript]
+----
+function isCategoryList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every(item => typeof item === "string")
+}
+
+const categories = env.json("CATEGORIES", isCategoryList, [])
+// ["Books", "Electronics", "Clothing"]
+----
+
+A missing key returns `[]`. The value `[Books]` fails JSON parsing. The value `["Books", 42]` parses successfully but fails the validator.
+
+=== env.app
+
+`env.app` is a property. It contains metadata supplied by `mfront-config` and needs no entry in `publicEnvKeys`.
+
+[source,typescript]
+----
+env.app?.platform    // "web"
+env.app?.environment // "development"
+env.app?.port        // 1204
+env.app?.buildDir    // "dist"
+----
+
+`PORT` can override the development server's listening port. `env.app.port` still reports the platform's configured port. Outside Vite, `env.app` can be undefined.
+
+== Reuse application key names
+
+In `src/config/app-config.ts`, extend the constants locally. The example includes `isCategoryList` from the JSON section.
+
+[source,typescript]
+----
+import { env, ENV_KEY, type MConfig } from "mfront"
+
+const APP_ENV_KEY = {
+    ...ENV_KEY,
+    PAGE_SIZE: "PAGE_SIZE",
+    ENABLE_REVIEWS: "ENABLE_REVIEWS",
+    CATEGORIES: "CATEGORIES",
+} as const
+
+function isCategoryList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.every(item => typeof item === "string")
+}
+
+export default class AppConfig implements MConfig {
+    apiBaseUrl = env.string(APP_ENV_KEY.API_BASE_URL, "/")
+    assetsBaseUrl = env.string(APP_ENV_KEY.ASSETS_BASE_URL, "/")
+    pageSize = env.number(APP_ENV_KEY.PAGE_SIZE, 10)
+    enableReviews = env.boolean(APP_ENV_KEY.ENABLE_REVIEWS, true)
+    categories = env.json(APP_ENV_KEY.CATEGORIES, isCategoryList, [])
+}
+----
