@@ -41,7 +41,8 @@
     "publish:release": "pnpm publish --tag latest"
   },
   "dependencies": {
-    "mfront-core": "workspace:*"
+    "mfront-core": "workspace:*",
+    "mfront-runtime": "workspace:*"
   },
   "devDependencies": {
     "mfront-config": "workspace:*",
