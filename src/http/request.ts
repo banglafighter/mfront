@@ -1,66 +1,65 @@
-import type { HTTPFormData, HTTPHeaders, HTTPParams, HTTPRequest, PreparedHTTPRequest } from "mfront-core"
+import type { HTTPFormData, HTTPParams, HTTPRequest, PreparedHTTPRequest } from "mfront-core"
+import type { HTTPClientOptions } from "./abstract-http-client.ts"
 
-function toFormData(data: HTTPFormData): FormData {
-    if (data instanceof FormData) {
-        return data
+function multipart(fields: HTTPFormData) {
+    if (fields instanceof FormData) {
+        return fields
     }
     const form = new FormData()
-    for (const [key, field] of Object.entries(data)) {
+    for (const [name, field] of Object.entries(fields)) {
         for (const value of Array.isArray(field) ? field : [field]) {
-            if (value === undefined) {
-                continue
-            }
-            if (value instanceof Blob) {
-                form.append(key, value)
-            } else {
-                form.append(key, String(value))
+            if (value !== undefined) {
+                form.append(name, value instanceof Blob ? value : String(value))
             }
         }
     }
     return form
 }
 
-function encodeForm(form: HTTPParams | URLSearchParams): string {
-    if (form instanceof URLSearchParams) {
-        return form.toString()
+function encode(fields: HTTPParams | URLSearchParams) {
+    if (fields instanceof URLSearchParams) {
+        return fields.toString()
     }
-    const fields = new URLSearchParams()
-    for (const [key, field] of Object.entries(form)) {
+    const form = new URLSearchParams()
+    for (const [name, field] of Object.entries(fields)) {
         for (const value of Array.isArray(field) ? field : [field]) {
-            if (value !== undefined && value !== null) {
-                fields.append(key, String(value))
+            if (value != null) {
+                form.append(name, String(value))
             }
         }
     }
-    return fields.toString()
+    return form.toString()
 }
 
-export function prepareRequest(url: string, options: HTTPRequest, defaults: { baseURL?: string; timeout?: number; headers?: HTTPHeaders }): PreparedHTTPRequest {
-    const { data, json, text, form, params, signal, onUploadProgress, onDownloadProgress } = options
-    const hasJSON = Object.hasOwn(options, "json")
-    const bodies = [hasJSON, data !== undefined, text !== undefined, form !== undefined].filter(Boolean).length
-    if (bodies > 1) {
-        throw new TypeError("Supply only one of json, data, text or form")
+export function prepareRequest(url: string, input: HTTPRequest, defaults: HTTPClientOptions): PreparedHTTPRequest {
+    const { data, form, text, json, params, signal, onUploadProgress, onDownloadProgress } = input
+    const formats = [data !== undefined, form !== undefined, text !== undefined, Object.hasOwn(input, "json")].filter(Boolean)
+    if (formats.length > 1) {
+        throw new TypeError("Choose one request body format")
     }
-    const method = options.method ?? (bodies ? "POST" : "GET")
-    if ((method === "GET" || method === "HEAD") && bodies) {
-        throw new TypeError(method + " requests cannot contain a body")
+    const method = input.method ?? (formats.length ? "POST" : "GET")
+    if (formats.length && (method === "GET" || method === "HEAD")) {
+        throw new TypeError(method + " cannot include a body")
     }
 
-    const headers: Record<string, string> = Object.fromEntries(
-        Object.entries({ ...defaults.headers, ...options.headers }).map(([key, value]) => [key.toLowerCase(), value])
-    )
-    let body: string | FormData | undefined
+    const headers: Record<string, string> = {}
+    for (const source of [defaults.headers, input.headers]) {
+        for (const [name, value] of Object.entries(source ?? {})) {
+            headers[name.toLowerCase()] = value
+        }
+    }
+
+    let body: PreparedHTTPRequest["body"]
     if (data !== undefined) {
         delete headers["content-type"]
-        body = toFormData(data)
+        body = multipart(data)
+    } else if (form !== undefined) {
+        headers["content-type"] ??= "application/x-www-form-urlencoded;charset=UTF-8"
+        body = encode(form)
     } else if (text !== undefined) {
         headers["content-type"] ??= "text/plain;charset=UTF-8"
         body = text
-    } else if (form !== undefined) {
-        headers["content-type"] ??= "application/x-www-form-urlencoded;charset=UTF-8"
-        body = encodeForm(form)
-    } else if (hasJSON) {
+    } else if (formats.length) {
         headers["content-type"] ??= "application/json"
         body = JSON.stringify(json)
         if (body === undefined) {
@@ -70,8 +69,8 @@ export function prepareRequest(url: string, options: HTTPRequest, defaults: { ba
 
     return {
         url, method, params, headers, body, signal, onUploadProgress, onDownloadProgress,
-        baseURL: options.isAbsoluteUrl ? undefined : options.baseURL ?? defaults.baseURL,
-        timeout: options.timeout ?? defaults.timeout,
-        responseType: options.download ? "blob" : options.responseType,
+        baseURL: input.baseURL ?? (input.isAbsoluteUrl ? undefined : defaults.baseURL),
+        timeout: input.timeout ?? defaults.timeout,
+        responseType: input.download ? "blob" : input.responseType,
     }
 }

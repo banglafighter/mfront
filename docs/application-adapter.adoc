@@ -1,8 +1,7 @@
 = Register an application adapter
 
 Create a registration once at application startup, outside React rendering.
-For server rendering, create a fresh registration for each request. A basic
-application can call `registerAdapter()` to get a default client.
+For server rendering, create a fresh registration for each request. Pass an application adapter to `registerAdapter({ adapter: new AppAdapter() })`.
 
 [source,typescript]
 ----
@@ -16,7 +15,7 @@ throws `MFrontException`.
 
 == Customize an application
 
-Extend `MAdapter` to select the central UI, suspense fallback, UI implementation and HTTP client explicitly. Extend `DefaultAdapter` to override only selected methods. Registration reads `setStaticConfig()` once. If it returns undefined, the registry's static configuration supplies the initial value.
+Specify the UI type with `MAdapter<UIAdapterData>`. Add the optional second type only for static settings. Use `MAdapter<object>` for native HTML. Implement all four methods to select the central UI, suspense fallback, UI implementation and HTTP client explicitly. Return `{}` from `setUIAdapter()` for native HTML. Override `setStaticConfig()` only for application-specific static settings.
 
 * `http.baseURL` takes precedence over `config.apiBaseUrl`. Individual requests
   can override the base URL. Supply a processor or interceptors
@@ -50,7 +49,7 @@ function StudentDetails({ id }: { id: string }) {
 
     useEffect(() => {
         setName("")
-        http.call<{ name: string }>("/students/" + id, {
+        http.request<{ name: string }>("/students/" + id, {
             onSuccess: student => setName(student.name),
             onError: () => setName("Could not load student"),
         })
@@ -60,7 +59,7 @@ function StudentDetails({ id }: { id: string }) {
 }
 ----
 
-The hook cancels pending `call`, `request` and `download` work on cleanup.
+The hook cancels pending requests and batch downloads on cleanup.
 Callbacks can use `onCancel` and `onFinally`. Awaited requests return a
 `cancelled` error result. Custom clients must honor the supplied AbortSignal.
 Return a cleanup function from `useEffect` for timers and subscriptions.

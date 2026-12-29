@@ -1,47 +1,49 @@
-import type { HTTPDownload, RawHTTPResponse } from "mfront-core"
+import type { HTTPDownload, HTTPDownloadResult, RawHTTPResponse } from "mfront-core"
 
 export type SaveDownload = (blob: Blob, file: HTTPDownload) => void | Promise<void>
 
-export function saveInBrowser(blob: Blob, file: HTTPDownload): void {
+function save(blob: Blob, file: HTTPDownload) {
     const link = document.createElement("a")
-    const url = URL.createObjectURL(blob)
+    link.href = URL.createObjectURL(blob)
+    link.download = file.name
     try {
-        link.href = url
-        link.download = file.name
         document.body.appendChild(link)
         link.click()
     } finally {
         link.remove()
-        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000)
     }
 }
 
-function decode(value: string): string {
-    try {
-        return decodeURIComponent(value)
-    } catch {
-        return value
+function filename(url: string, disposition: string, preferred?: string) {
+    const encoded = /filename\*\s*=\s*UTF-8'[^']*'([^;]+)/i.exec(disposition)
+    const plain = /filename\s*=\s*(?:"([^"]+)"|([^;]+))/i.exec(disposition)
+    let name = preferred || encoded?.[1] || plain?.[1] || plain?.[2] || url.split(/[?#]/)[0].split("/").pop() || ""
+    if (!preferred) {
+        try {
+            name = decodeURIComponent(name)
+        } catch {
+            // Some servers send literal percent signs.
+        }
     }
-}
-
-function filename(url: string, disposition: string, preferred?: string): string {
-    const encoded = /filename\*\s*=\s*UTF-8'[^']*'([^;]+)/i.exec(disposition)?.[1]
-    const plain = /filename\s*=\s*(?:"([^"]*)"|([^;]*))/i.exec(disposition)
-    const path = url.split(/[?#]/)[0].split("/").pop()
-    const name = preferred || (encoded && decode(encoded.trim())) || plain?.[1] || plain?.[2] || decode(path ?? "")
     return name.split(/[\\/]/).pop()?.replace(/[\x00-\x1f<>:"|?*]/g, "_").trim().replace(/[. ]+$/, "") || "download"
 }
 
-export function describeDownload(url: string, response: RawHTTPResponse, preferred?: string): HTTPDownload | undefined {
-    const { body, headers, statusCode, error } = response
+export async function handleDownload(url: string, option: string | boolean, response: RawHTTPResponse, saveFile: SaveDownload = save): Promise<HTTPDownloadResult | RawHTTPResponse> {
+    const { body, statusCode, headers, error } = response
     if (!(body instanceof Blob)) {
-        return undefined
+        return response
     }
     const disposition = headers["content-disposition"] ?? ""
     const contentType = headers["content-type"] || body.type
-    const json = /[/+]json(?:;|$)/i.test(contentType)
-    if (error || statusCode < 200 || statusCode >= 300 || statusCode === 204 || (json && !/^attachment\b/i.test(disposition))) {
-        return undefined
+    const json = /[/+]json(?:\s*;|$)/i.test(contentType)
+    const attachment = /^attachment\b/i.test(disposition)
+    if (error || statusCode < 200 || statusCode >= 300 || statusCode === 204 || (json && !attachment)) {
+        const text = await body.text()
+        return { ...response, body: json && text ? JSON.parse(text) : text }
     }
-    return { name: filename(url, disposition, preferred), size: body.size, contentType }
+    const name = filename(url, disposition, typeof option === "string" ? option : undefined)
+    const file = { name, contentType, size: body.size }
+    await saveFile(body, file)
+    return { kind: "download", isSuccess: true, statusCode, headers, file }
 }

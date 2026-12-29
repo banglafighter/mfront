@@ -1,13 +1,13 @@
 // tag::application-adapter[]
-import { createElement, AxiosHTTPClient, type HTTPClientOptions, DefaultAdapter, MAdapter, MFrontAdapterProvider, registerAdapter, useHTTPClient, useLoadingCount } from "mfront"
+import { createElement, createHTTPClient, type HTTPClientOptions, MAdapter, MFrontAdapterProvider, registerAdapter, useHTTPClient, useLoadingCount } from "mfront"
 
 function Loader() {
     return useLoadingCount() > 0 ? createElement("span", { role: "status" }, "Loading") : null
 }
 
-class AppAdapter extends MAdapter {
+class AppAdapter extends MAdapter<object> {
     override setHTTPClient(options: HTTPClientOptions) {
-        return new AxiosHTTPClient(options)
+        return createHTTPClient(options)
     }
 
     override setUIAdapter() {
@@ -30,7 +30,7 @@ class AppAdapter extends MAdapter {
 function StudentPage() {
     const http = useHTTPClient()
     function load() {
-        http.call("/students", { onSuccess: rows => { console.log(rows) } })
+        http.request("/students", { onSuccess: rows => { console.log(rows) } })
     }
     return createElement("button", { onClick: load }, "Load students")
 }
@@ -46,18 +46,21 @@ function createApplication() {
 }
 // end::application-adapter[]
 
-class TypedAdapter extends DefaultAdapter<{ locale: string }> {
-    override setUIAdapter() {
-        return { locale: "bn" }
-    }
+function checkRegistration() {
+    const adapter = new AppAdapter()
+    // @ts-expect-error The framework URL field must be a string.
+    registerAdapter({ adapter, config: { apiBaseUrl: 12 } })
+    // @ts-expect-error A transport cannot replace the full client.
+    registerAdapter({ adapter, http: { transport: adapter } })
+    // @ts-expect-error Registration requires an explicit application adapter.
+    registerAdapter({})
 }
 
-const registration = registerAdapter({ config: { currency: "BDT" }, adapter: new TypedAdapter() })
-const locale: string | undefined = registration.uiAdapterData?.locale
-// @ts-expect-error The framework URL field must be a string.
-registerAdapter({ config: { apiBaseUrl: 12 } })
-// @ts-expect-error A transport cannot replace the full client.
-registerAdapter({ http: { transport: registration.httpClient } })
-
 // @ts-expect-error The application must supply all four required methods.
-class IncompleteAdapter extends MAdapter {}
+class IncompleteAdapter extends MAdapter<object> {}
+
+// @ts-expect-error The UI adapter type is mandatory even on an abstract subclass.
+abstract class MissingUIType extends MAdapter {}
+
+// @ts-expect-error A UI adapter cannot return undefined.
+abstract class UndefinedUI extends MAdapter<undefined> {}

@@ -21,14 +21,15 @@ test("view cleanup cancels its requests and download queue without affecting oth
     const { adapter, started, http, mount } = setup()
     const cleanup = mount()
     const events = []
-    const other = adapter.httpClient.call("/background")
+    const background = new AbortController()
+    const other = adapter.httpClient.request("/background", { signal: background.signal })
     const result = http.request("/details")
-    const call = http.call("/list", {
+    const call = http.request("/list", {
         onCancel: () => events.push("list"),
         onSuccess: () => events.push("success"),
         onError: () => events.push("error"),
     })
-    const batch = http.download(["/first", "/second"], {
+    const batch = http.request(["/first", "/second"], {
         concurrency: 1,
         onComplete: () => events.push("complete"),
         onCancel: () => events.push("batch"),
@@ -41,9 +42,9 @@ test("view cleanup cancels its requests and download queue without affecting oth
     assert.equal(call.isCancelled && batch.isCancelled, true)
     assert.deepEqual(events.sort(), ["batch", "list"])
     assert.equal(started.includes("/second"), false)
-    assert.equal(other.isPending, true)
     assert.equal(adapter.getLoadingCount(), 1)
-    other.cancel()
+    background.abort()
+    assert.equal((await other).error.type, "cancelled")
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(adapter.getLoadingCount(), 0)
 })
@@ -55,7 +56,7 @@ test("effect remount and caller cancellation keep separate signals", async () =>
     const unmount = mount()
     const external = new AbortController()
     const result = http.request("/one", { signal: external.signal })
-    const next = http.call("/two")
+    const next = http.request("/two", { onCancel() {} })
     await new Promise(resolve => setImmediate(resolve))
     assert.deepEqual(started, ["/one", "/two"])
     external.abort()

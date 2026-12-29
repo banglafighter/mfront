@@ -1,33 +1,87 @@
 = Use the HTTP client
 
+Both styles run asynchronously. Choose based on where you want to handle the result.
+
+* Use `await http.request()` when the next step depends on the response. It returns a `Promise<HTTPResult>`.
+* Use `http.request()` with callbacks in a regular event handler when callbacks should update the view. It returns an `HTTPTask` immediately.
+* Use `http.request(["/report", "/invoice"])` for a batch of files. It returns one task for the batch.
+
+Use `useHTTPClient()` inside a React component or `app.httpClient` outside React. The examples call this shared client `http`.
+
+== Wait for a result with request
+
+Check `result.kind` before reading the response. A failed request returns an error result, so handle it even when the promise resolves.
+
+[source,typescript]
+----
+type Student = { id: number; name: string }
+
+async function loadStudent(id: number, signal: AbortSignal) {
+    const result = await http.request<Student>("/students/detail", { params: { id }, signal })
+
+    if (result.kind === "data") {
+        return result.data
+    }
+    if (result.kind === "error" && result.error.type !== "cancelled") {
+        console.error(result.error.message)
+    }
+    return undefined
+}
+----
+
+Pass `controller.signal` from an `AbortController` and call `controller.abort()` when the view closes. For a file response, check for `result.kind === "download"`.
+
+== Handle a result with callbacks
+
+A search handler can cancel the previous request and start another without `async`, `await` or `.then()`.
+
+[source,typescript]
+----
+function searchStudents(search: string, render: (rows: Student[]) => void) {
+    return http.request<Student[]>("/students", {
+        params: { search },
+        showLoader: false,
+        onSuccess: render,
+        onError: error => console.error(error.message),
+        onCancel: () => console.log("Search cancelled"),
+        onFinally: () => console.log("Search finished"),
+    })
+}
+----
+
+Keep the returned task and call `task.cancel()` when the search changes. Use `task.isPending` to check whether it is still running.
+
+`onStart` runs before dispatch. The outcome determines which callback runs.
+
+* `onSuccess(data, result)` receives data and the full response, including metadata.
+* `onDownload(file, result)` receives a file after the client hands it off for saving.
+* `onError(error, result)` handles a failed request.
+* `onCancel()` handles cancellation separately.
+
+`onFinally()` runs after the outcome callback. The client waits for asynchronous callbacks. Configure `onCallbackError` on the client to report thrown callback errors and unhandled request failures. The default reporter uses the console.
+
+== Create a shared client
+
 Create one client per application so concurrent requests share a loading count.
-Call the returned task's `cancel` function when a view closes or a search is replaced.
 
 [source,typescript]
 ----
 include::../src/http/create-http-client.ts[tag=http-examples]
 ----
 
-== Requests and callbacks
+== Query parameters and request bodies
 
-`call` starts a request and returns a task immediately. Use `onSuccess(data, result)`
-for data, `onDownload(file, result)` for a file, `onError(error, result)` for
-failures and `onCancel` for cancellation. `onFinally` runs after the callback.
-Use `onCallbackError` to report thrown callback errors and unhandled request
-failures. The default reporter uses the console.
-
-`request` returns a promise. Check `result.kind` for `data`, `error` or
-`download`. Specify `params` for query fields. A body selects POST unless
+Specify `params` for query fields. A body selects POST unless
 you specify another method. Choose one body format per request. GET and HEAD
 accept query parameters only.
 
 [source,typescript]
 ----
-http.call("/search", { params: { q: "MFront" } })
-http.call("/save", { json: { active: true } })
-http.call("/upload", { data: { photo: file } })
-http.call("/message", { text: "Hello" })
-http.call("/filter", { form: { tag: ["one", "two"], active: false } })
+http.request("/search", { params: { q: "MFront" } })
+http.request("/save", { json: { active: true } })
+http.request("/upload", { data: { photo: file } })
+http.request("/message", { text: "Hello" })
+http.request("/filter", { form: { tag: ["one", "two"], active: false } })
 ----
 
 `data` builds multipart data or accepts an existing FormData. `text` sends
@@ -36,9 +90,29 @@ Arrays use repeated names. Null and undefined URL-encoded values are omitted.
 Use `isAbsoluteUrl: true` to bypass the configured base URL. Headers and
 interceptors still apply. Only send requests to trusted destinations.
 
+== Upload progress
+
+Pass files in `data`. MFront prepares the multipart body and reports progress for the whole request, including form fields.
+
+[source,typescript]
+----
+async function upload(file: File) {
+    return http.request("/upload", {
+        data: { file },
+        onUploadProgress: ({ loaded, percent }) => {
+            console.log(percent === undefined ? loaded + " bytes" : Math.round(percent) + "%")
+        },
+    })
+}
+----
+
+`loaded` counts bytes sent. When the total size is available, `total` is the byte count and `percent` ranges from 0 to 100. Otherwise, show bytes sent or an indeterminate progress bar. A small upload may produce only one event.
+
+Wait for the result or use `onSuccess` to confirm the server accepted the upload. Reaching 100% only means the request body was sent. Add `showLoader: false` to hide the shared loader while displaying your own progress bar.
+
 == Integration
 
-Override `MAdapter.setHTTPClient` to select another client. Supply
+Override `MAdapter.setHTTPClient` to select another client. Subclasses of `AbstractHTTPClient` implement `protected executeRequest()` in place of the previous `request()` override. The base class handles both calling styles. Supply
 `processor` to wrap JSON and interpret backend-specific fields such as
 pagination or validation errors. Without a processor the client returns the
 response body unchanged. Generic response types do not validate remote values.
@@ -75,3 +149,12 @@ item, runs through the same list.
 . The client waits for asynchronous hooks. Observer exceptions go to
   `onCallbackError` and leave the result intact. Loading cleanup and per-call
   callbacks follow. A long-running hook should honor the request signal.
+
+== How request selects the return type
+
+* An array of download URLs or file descriptors always returns one cancellable task.
+
+* For a single URL without a lifecycle callback, `request()` returns a promise. Progress handlers, `download: true` and `showLoader: false` alone keep this behavior.
+* With a function for `onStart`, `onSuccess`, `onDownload`, `onError`, `onCancel` or `onFinally`, it returns a cancellable task. Even `onFinally` alone selects this form.
+
+An undefined callback does not select task mode. If a callback is optional, branch before calling so the return type is clear. For a promise, use `AbortController` to cancel the request.

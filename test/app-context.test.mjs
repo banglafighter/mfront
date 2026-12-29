@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { registerAdapter } from "./http-fixtures.mjs"
-import { DefaultAdapter, MFront, useAppContext } from "mfront"
+import { registerAdapter, TestAdapter } from "./http-fixtures.mjs"
+import { MFront, useAppContext } from "mfront"
 import { attachContext } from "../src/application/app-context.ts"
 
 test("context owns its config and supports partial updates and selected subscriptions", () => {
@@ -47,7 +47,7 @@ test("services resolve one active app and cannot accidentally read another app",
 })
 
 test("boot exposes config and UI actions to the HTTP adapter and cleans up a failed boot", () => {
-    class Adapter extends DefaultAdapter {
+    class Adapter extends TestAdapter {
         setUIAdapter() { return { action: { title: () => useAppContext.get().config.defaultTitle } } }
         setHTTPClient() {
             assert.equal(useAppContext.get().uiAction.title(), "School")

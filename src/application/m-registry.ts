@@ -1,12 +1,9 @@
-import type { MAppConfig, MStaticConfig } from "mfront-core"
-import type { HTTPClientOptions } from "../http/create-http-client.ts"
+import type { MAppConfig } from "mfront-core"
 import type { MRoute } from "../router/m-route.ts"
 import type { MAdapter } from "./m-adapter.ts"
 
-export interface MRegistry<TConfig extends object = object, TStatic extends object = object, TUI = unknown> {
+export interface MRegistry<TConfig extends object = object> {
     config: MAppConfig<TConfig>
-    staticConfig?: MStaticConfig<TStatic>
-    adapter: MAdapter<TUI>
+    adapter: MAdapter<object>
     route: MRoute
-    http?: HTTPClientOptions
 }

@@ -63,7 +63,7 @@ test("a failed observer does not replace a 401 or duplicate callbacks", async ()
         ],
         onCallbackError: cause => events.push(cause.message),
     })
-    http.call("/private", {
+    http.request("/private", {
         onError(error, result) { events.push(error.type, result.raw) },
         onFinally() { events.push("done"); done.resolve() },
     })
@@ -83,7 +83,7 @@ test("abort while awaiting a request interceptor skips dispatch and error notifi
         }],
         onLoadingChange: (_, count) => events.push(count),
     })
-    const task = http.call("/wait", {
+    const task = http.request("/wait", {
         onCancel() { events.push("cancel") },
         onFinally: done.resolve,
     })
@@ -104,7 +104,7 @@ test("download batches pass each file through the same interceptors", async () =
             onResponse(result) { events.push(result.file.name) },
         }],
     })
-    http.download(["/a", "/b"], { concurrency: 1, onFinally: done.resolve })
+    http.request(["/a", "/b"], { concurrency: 1, onFinally: done.resolve })
     await done.promise
     assert.deepEqual(events, ["/a", "a", "/b", "b"])
 })

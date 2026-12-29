@@ -1,10 +1,14 @@
-import type { HTTPClient } from "mfront-core"
+import { MFrontException, type HTTPClient } from "mfront-core"
 import { useLayoutEffect, useMemo } from "mfront-runtime"
-import { createViewScope } from "./view-http-client.ts"
 import { useMFrontAdapter } from "../application/adapter-provider.ts"
+import { createViewScope } from "./view-http-client.ts"
 
 export function useHTTPClient(): HTTPClient {
-    return useMFrontAdapter().httpClient
+    const { httpClient } = useMFrontAdapter()
+    if (!httpClient) {
+        throw new MFrontException("No HTTP client registered. Return a client from setHTTPClient().")
+    }
+    return httpClient
 }
 
 export function useViewHTTPClient(viewKey?: string | number): HTTPClient {

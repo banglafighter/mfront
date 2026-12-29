@@ -1,10 +1,11 @@
-import { MFrontException, type UIComponent } from "mfront-core"
+import { env, MFrontException, type UIComponent } from "mfront-core"
 import { createElement } from "mfront-runtime"
 import { Outlet, type RouteObject } from "mfront-runtime/browser"
 import { MFrontConst, Platform, type MRegistryOptions } from "../application/registry-options.ts"
 
 const pageIdPrefix = "page:"
 const catchAllPath = "*"
+const alertProps = { role: "alert" }
 
 const RequiredLayoutName = {
     privateLayout: "private",
@@ -31,7 +32,7 @@ export interface RoutePage {
 }
 
 function Unauthorized() {
-    return createElement("h1", { role: "alert" }, "Unauthorized")
+    return createElement("h1", alertProps, "Unauthorized")
 }
 
 function NotFound() {
@@ -39,19 +40,18 @@ function NotFound() {
 }
 
 function RouteError() {
-    return createElement("h1", { role: "alert" }, "Could not display this page")
+    return createElement("h1", alertProps, "Could not display this page")
 }
 
 export abstract class MRoute {
     private readonly pageAndLayout = new Map<string, RouteData>()
-    private readonly explicitPages: { layout: string, page: RoutePage }[] = []
-    private registering = false
     private readonly paths = new Map<string, RoutePage>()
+    private initialized = false
 
     readonly options: MRegistryOptions
 
-    constructor(options: MRegistryOptions = { platform: Platform.web }) {
-        this.options = options
+    constructor(options?: MRegistryOptions) {
+        this.options = { platform: options?.platform ?? env.app?.platform ?? Platform.web }
     }
 
     isMobile() {
@@ -88,15 +88,9 @@ export abstract class MRoute {
 
     initAllLayout() {
         this.setLayout(RequiredLayoutName.publicLayout, this.setPublicLayout())
-        const privateLayout = this.setPrivateLayout()
-        if (privateLayout) {
-            this.setLayout(RequiredLayoutName.privateLayout, privateLayout)
-        }
+        this.setLayout(RequiredLayoutName.privateLayout, this.setPrivateLayout())
         this.setLayout(RequiredLayoutName.defaultLayout, this.setDefaultLayout())
-        const authLayout = this.setAuthLayout()
-        if (authLayout) {
-            this.setLayout(RequiredLayoutName.authLayout, authLayout)
-        }
+        this.setLayout(RequiredLayoutName.authLayout, this.setAuthLayout())
         this.setOtherLayout()
     }
 
@@ -113,39 +107,37 @@ export abstract class MRoute {
     }
 
     getPageTitle(id: string) {
-        return id.startsWith(pageIdPrefix) ? this.paths.get(id.slice(pageIdPrefix.length))?.title : undefined
+        return this.paths.get(id)?.title
     }
 
     setNotFoundPage(): PageComponent {
         return NotFound
     }
 
-    setLayout(name: string, layout: LayoutComponent) {
-        if (!this.pageAndLayout.has(name)) {
-            this.pageAndLayout.set(name, { layoutName: name, layout, pages: [] })
+    setLayout(layoutName: string, layout: LayoutComponent | null) {
+        if (layout && !this.pageAndLayout.has(layoutName)) {
+            this.pageAndLayout.set(layoutName, { layoutName, layout, pages: [] })
         }
         return this
     }
 
-    addRoute(layout: string, page: RoutePage) {
-        const data = this.pageAndLayout.get(layout) ?? this.pageAndLayout.get(RequiredLayoutName.defaultLayout)
-        if (!data) {
-            throw new MFrontException("Unknown route layout: " + layout)
+    addRoute(layoutName: string, page: RoutePage) {
+        const layout = this.pageAndLayout.get(layoutName) ?? this.pageAndLayout.get(RequiredLayoutName.defaultLayout)
+        if (!layout) {
+            throw new MFrontException("Unknown route layout: " + layoutName)
         }
-        if (this.paths.has(page.url)) {
+        const id = pageIdPrefix + page.url
+        if (this.paths.has(id)) {
             throw new MFrontException("Duplicate route: " + page.url)
         }
-        this.paths.set(page.url, page)
-        if (!this.registering) {
-            this.explicitPages.push({ layout: data.layoutName, page })
+
+        layout.pages ??= []
+        if (layout.pages.length === 0) {
+            this.pageAndLayout.delete(layout.layoutName)
+            this.pageAndLayout.set(layout.layoutName, layout)
         }
-        data.pages ??= []
-        if (!data.pages.length) {
-            // Preserve first-page registration order when layouts were declared earlier.
-            this.pageAndLayout.delete(data.layoutName)
-            this.pageAndLayout.set(data.layoutName, data)
-        }
-        data.pages.push(page)
+        layout.pages.push(page)
+        this.paths.set(id, page)
         return this
     }
 
@@ -166,21 +158,32 @@ export abstract class MRoute {
     }
 
     getRouteMapping(): RouteObject[] {
-        this.paths.clear()
-        for (const data of this.pageAndLayout.values()) {
-            data.pages = []
-        }
-        this.registering = true
-        try {
-            for (const { layout, page } of this.explicitPages) {
-                this.addRoute(layout, page)
-            }
-            this.initAllLayout()
-            this.registerRoute(this)
-        } finally {
-            this.registering = false
+        if (this.initialized) {
+            return this.getReactRouterMapping()
         }
 
+        const initialLayouts = Array.from(this.pageAndLayout.values(), data => ({ ...data, pages: data.pages?.slice() }))
+        const initialPaths = [...this.paths]
+        try {
+            this.initAllLayout()
+            this.registerRoute(this)
+            const routes = this.getReactRouterMapping()
+            this.initialized = true
+            return routes
+        } catch (error) {
+            this.pageAndLayout.clear()
+            this.paths.clear()
+            for (const layout of initialLayouts) {
+                this.pageAndLayout.set(layout.layoutName, layout)
+            }
+            for (const [id, page] of initialPaths) {
+                this.paths.set(id, page)
+            }
+            throw error
+        }
+    }
+
+    private getReactRouterMapping(): RouteObject[] {
         const ErrorBoundary = this.setErrorPage()
         const routes: RouteObject[] = []
         for (const { layout, pages } of this.pageAndLayout.values()) {
@@ -199,12 +202,14 @@ export abstract class MRoute {
                 })),
             })
         }
+
         const fallback: RouteObject[] = []
-        if (!this.paths.has(catchAllPath)) {
+        if (!this.paths.has(pageIdPrefix + catchAllPath)) {
             fallback.push({ id: pageIdPrefix + catchAllPath, path: catchAllPath, element: createElement(this.setNotFoundPage()) })
         }
-        if (!this.paths.has(MFrontConst.unauthorizedUrl)) {
-            fallback.push({ id: pageIdPrefix + MFrontConst.unauthorizedUrl, path: MFrontConst.unauthorizedUrl, element: createElement(this.setUnauthorizedPage()) })
+        const unauthorized = MFrontConst.unauthorizedUrl
+        if (!this.paths.has(pageIdPrefix + unauthorized)) {
+            fallback.push({ id: pageIdPrefix + unauthorized, path: unauthorized, element: createElement(this.setUnauthorizedPage()) })
         }
         if (fallback.length) {
             routes.push({ ErrorBoundary, children: fallback })

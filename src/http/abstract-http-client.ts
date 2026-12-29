@@ -1,61 +1,92 @@
-import type { HTTPBatchOptions, HTTPCallbacks, HTTPClient, HTTPDownloadItem, HTTPHeaders, HTTPInterceptor, HTTPProcessor, HTTPRequest, HTTPResult, HTTPTask } from "mfront-core"
+import type { HTTPBatchOptions, HTTPCallbacks, HTTPClient, HTTPDownloadItem, HTTPHeaders, HTTPInterceptor, HTTPProcessor, HTTPPromiseRequest, HTTPRequest, HTTPResult, HTTPTask, HTTPTaskRequest, PreparedHTTPRequest, RawHTTPResponse } from "mfront-core"
 import type { SaveDownload } from "./download.ts"
 
 export interface HTTPClientOptions {
     baseURL?: string
     headers?: HTTPHeaders
     timeout?: number
+    send?: (request: PreparedHTTPRequest) => Promise<RawHTTPResponse>
     processor?: HTTPProcessor
     interceptors?: readonly HTTPInterceptor[]
     saveDownload?: SaveDownload
-    onLoadingChange?: (loading: boolean, count: number) => void
+    onLoadingChange?: (active: boolean, count: number) => void
     onCallbackError?: (cause: unknown) => void
 }
 
 export abstract class AbstractHTTPClient implements HTTPClient {
     protected readonly options: HTTPClientOptions
-    private loading = 0
+    private pending = 0
 
     constructor(options: HTTPClientOptions = {}) {
         this.options = options
     }
 
-    abstract request<TData = unknown, TMeta = unknown>(url: string, input?: HTTPRequest): Promise<HTTPResult<TData, TMeta>>
+    protected abstract executeRequest<TData, TMeta>(url: string, input: HTTPRequest): Promise<HTTPResult<TData, TMeta>>
 
-    protected report(cause: unknown) {
-        try {
-            if (this.options.onCallbackError) {
-                this.options.onCallbackError(cause)
-            } else {
-                console.error(cause)
+    request<TData = unknown, TMeta = unknown>(url: string, options: HTTPTaskRequest<TData, TMeta>): HTTPTask
+    request<TData = unknown, TMeta = unknown>(url: string, options?: HTTPPromiseRequest): Promise<HTTPResult<TData, TMeta>>
+    request<TData = unknown, TMeta = unknown>(url: string, options?: HTTPRequest & HTTPCallbacks<TData, TMeta>): HTTPTask | Promise<HTTPResult<TData, TMeta>>
+    request(files: readonly HTTPDownloadItem[], options?: HTTPBatchOptions): HTTPTask
+    request<TData, TMeta>(url: string | readonly HTTPDownloadItem[], input: HTTPRequest & HTTPCallbacks<TData, TMeta> & HTTPBatchOptions = {}) {
+        if (typeof url !== "string") {
+            return this.batch(url, input)
+        }
+
+        const { onStart, onSuccess, onError, onDownload, onCancel, onFinally, ...options } = input
+        if (!onStart && !onSuccess && !onError && !onDownload && !onCancel && !onFinally) {
+            return this.executeRequest<TData, TMeta>(url, options)
+        }
+        return this.task(input, async signal => {
+            if (onStart && !signal.aborted) {
+                await onStart()
             }
-        } catch (error) {
-            console.error(error)
-        }
+            const result = await this.executeRequest<TData, TMeta>(url, { ...options, signal })
+            if (signal.aborted || (result.kind === "error" && result.error.type === "cancelled")) {
+                await onCancel?.()
+            } else if (result.kind === "data") {
+                await onSuccess?.(result.data, result)
+            } else if (result.kind === "download") {
+                await onDownload?.(result.file, result)
+            } else if (onError) {
+                await onError(result.error, result)
+            } else {
+                this.report(new Error(result.error.message))
+            }
+        })
     }
 
-    protected changeLoading(delta: number) {
-        this.loading += delta
+    protected report(error: unknown) {
         try {
-            this.options.onLoadingChange?.(this.loading > 0, this.loading)
+            const report = this.options.onCallbackError ?? console.error
+            report(error)
         } catch (cause) {
-            this.report(cause)
+            console.error(cause)
         }
     }
 
-    private task(run: (signal: AbortSignal) => Promise<void>, finish?: () => void | Promise<void>, external?: AbortSignal): HTTPTask {
+    protected loading(change: 1 | -1) {
+        this.pending += change
+        try {
+            this.options.onLoadingChange?.(this.pending > 0, this.pending)
+        } catch (error) {
+            this.report(error)
+        }
+    }
+
+    private task(options: Pick<HTTPBatchOptions, "signal" | "onFinally">, run: (signal: AbortSignal) => Promise<void>): HTTPTask {
         const controller = new AbortController()
-        const signal = external ? AbortSignal.any([external, controller.signal]) : controller.signal
+        const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal
         let pending = true
-        let wasCancelled = false
-        void run(signal).catch(cause => this.report(cause)).finally(async () => {
+        let cancelled = false
+        void run(signal).catch(error => this.report(error)).finally(() => {
             pending = false
-            wasCancelled = signal.aborted
-            await finish?.()
-        }).catch(cause => this.report(cause))
+            cancelled = signal.aborted
+            return options.onFinally?.()
+        }).catch(error => this.report(error))
+
         return {
             get isPending() { return pending },
-            get isCancelled() { return pending ? signal.aborted : wasCancelled },
+            get isCancelled() { return pending ? signal.aborted : cancelled },
             cancel: () => {
                 if (pending) {
                     controller.abort()
@@ -64,76 +95,53 @@ export abstract class AbstractHTTPClient implements HTTPClient {
         }
     }
 
-    call<TData = unknown, TMeta = unknown>(url: string, input: HTTPRequest & HTTPCallbacks<TData, TMeta> = {}): HTTPTask {
-        const { onStart, onSuccess, onError, onDownload, onCancel, onFinally, ...settings } = input
-        return this.task(async signal => {
-            if (onStart && !signal.aborted) {
-                await onStart()
-            }
-            const result = await this.request<TData, TMeta>(url, { ...settings, signal })
-            if (signal.aborted || (result.kind === "error" && result.error.type === "cancelled")) {
-                await onCancel?.()
-            } else if (result.kind === "error") {
-                if (onError) {
-                    await onError(result.error, result)
-                } else {
-                    this.report(new Error(result.error.message))
-                }
-            } else if (result.kind === "download") {
-                await onDownload?.(result.file, result)
-            } else {
-                await onSuccess?.(result.data, result)
-            }
-        }, onFinally, input.signal)
-    }
-
-    download(files: readonly HTTPDownloadItem[], batch: HTTPBatchOptions = {}): HTTPTask {
-        const concurrency = batch.concurrency ?? 3
-        if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
+    private batch(files: readonly HTTPDownloadItem[], options: HTTPBatchOptions) {
+        const limit = options.concurrency ?? 3
+        if (!Number.isSafeInteger(limit) || limit < 1) {
             throw new RangeError("Concurrency must be a positive integer")
         }
-        return this.task(async signal => {
+        return this.task(options, async signal => {
             const results: HTTPResult[] = []
-            let index = 0
             let completed = 0
-            const visible = batch.showLoader !== false && files.some(item => typeof item === "string" || item.showLoader !== false)
+            const queue = files.entries()
             const worker = async () => {
-                while (!signal.aborted && index < files.length) {
-                    const position = index++
-                    const item = files[position]
-                    const settings = typeof item === "string" ? { url: item } : item
-                    const { url, filename, ...input } = settings
-                    const combined = input.signal ? AbortSignal.any([signal, input.signal]) : signal
-                    results[position] = await this.request(url, {
-                        ...input, signal: combined, download: filename || true, showLoader: false,
+                for (const [index, item] of queue) {
+                    if (signal.aborted) {
+                        return
+                    }
+                    const { url, filename, ...input } = typeof item === "string" ? { url: item } : item
+                    results[index] = await this.executeRequest(url, {
+                        ...input,
+                        signal: input.signal ? AbortSignal.any([input.signal, signal]) : signal,
+                        showLoader: false,
+                        download: filename || true,
                     })
                     completed++
-                    if (!signal.aborted) {
+                    if (!signal.aborted && options.onProgress) {
                         try {
-                            await batch.onProgress?.({ completed, total: files.length, percent: completed / files.length * 100 })
-                        } catch (cause) {
-                            this.report(cause)
+                            await options.onProgress({ completed, total: files.length, percent: completed * 100 / files.length })
+                        } catch (error) {
+                            this.report(error)
                         }
                     }
                 }
             }
+            const visible = options.showLoader !== false && files.some(file => typeof file === "string" || file.showLoader !== false)
             if (visible) {
-                this.changeLoading(1)
+                this.loading(1)
             }
             try {
-                await Promise.all(Array.from({ length: Math.min(files.length, concurrency) }, worker))
+                await Promise.all(Array.from({ length: Math.min(limit, files.length) }, worker))
             } finally {
                 if (visible) {
-                    this.changeLoading(-1)
+                    this.loading(-1)
                 }
             }
             if (signal.aborted) {
-                await batch.onCancel?.()
+                await options.onCancel?.()
             } else {
-                const failed = results.filter(result => !result.isSuccess).length
-                await batch.onComplete?.({ completed, failed, results })
+                await options.onComplete?.({ completed, failed: results.filter(result => !result.isSuccess).length, results })
             }
-        }, batch.onFinally, batch.signal)
+        })
     }
-
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { MFront, MFrontConst, MRoute } from "mfront"
+import { MFront, MFrontConst, MRoute, Platform } from "mfront"
 
 const layout = () => null
 const page = () => null
@@ -43,6 +43,54 @@ test("explicit pages survive rebuilds, share the URL index and keep their titles
     assert.throws(() => duplicate.getRouteMapping(), /Duplicate route/)
 })
 
+test("explicit pages keep their order and registration runs once per instance", () => {
+    class DynamicRoutes extends MRoute {
+        url = "/first"
+        calls = 0
+        registerRoute(route) {
+            this.calls++
+            route.addPublicRoute({ url: this.url, component: page })
+        }
+    }
+    const routes = new DynamicRoutes()
+    routes.setLayout("a", layout).setLayout("b", layout)
+    routes.addRoute("b", { url: "/b", component: page })
+    routes.addRoute("a", { url: "/a", component: page })
+    const paths = () => routes.getRouteMapping().slice(0, 3).map(group => group.children[0].path)
+    assert.deepEqual(paths(), ["/b", "/a", "/first"])
+    routes.url = "/second"
+    assert.deepEqual(paths(), ["/b", "/a", "/first"])
+    assert.equal(routes.calls, 1)
+    const fresh = new DynamicRoutes()
+    fresh.url = "/second"
+    assert.equal(fresh.getRouteMapping()[0].children[0].path, "/second")
+})
+
+test("failed registration rolls back titles, pages and layouts before retry", () => {
+    const failedLayout = () => null
+    class RetryRoutes extends MRoute {
+        fail = true
+        setPublicLayout() { return this.fail ? failedLayout : layout }
+        registerRoute(route) {
+            route.addRoute("custom", { url: "/extra", component: page })
+            route.addPublicRoute({ url: "/home", component: page, title: this.fail ? "Failed" : "Home" })
+            if (this.fail) {
+                throw new Error("Registration failed")
+            }
+        }
+    }
+    const routes = new RetryRoutes()
+    routes.setLayout("custom", layout).addRoute("custom", { url: "/early", component: page, title: "Early" })
+    assert.throws(() => routes.getRouteMapping(), /Registration failed/)
+    assert.equal(routes.getPageTitle("page:/early"), "Early")
+    assert.equal(routes.getPageTitle("page:/home"), undefined)
+    routes.fail = false
+    const [custom, home] = routes.getRouteMapping()
+    assert.deepEqual(custom.children.map(child => child.path), ["/early", "/extra"])
+    assert.equal(home.Component, layout)
+    assert.equal(routes.getPageTitle(home.children[0].id), "Home")
+})
+
 test("invalid routes and missing mount points fail early", () => {
     const routes = new Routes()
     routes.getRouteMapping()
@@ -68,11 +116,10 @@ test("SEMS layouts, default fallback, platform and independent error pages survi
             route.addRoute("custom", { url: "/custom", component: page }).addRoute("missing", { url: "/fallback", component: page })
         }
     }
-    const app = new App({ platform: "mobile", appType: "Admission" })
+    const app = new App({ platform: Platform.mobile })
     assert.equal(app.isMobile(), true)
     assert.equal(app.isWeb(), false)
-    assert.equal(app.options.appType, "Admission")
-    assert.equal(new Routes().getPlatform(), "web")
+    assert.equal(new Routes().getPlatform(), Platform.web)
     for (const mapping of [app.getRouteMapping(), app.getRouteMapping()]) {
         assert.deepEqual(mapping.map(entry => entry.Component), [privateLayout, authLayout, special, layout, undefined])
         assert.equal(mapping[0].children[0].element.key, "home")

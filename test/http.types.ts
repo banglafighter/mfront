@@ -4,7 +4,7 @@ type Student = { id: number; name: string }
 type Draft = { name: string; accountDetails: { active: boolean } }
 
 function submit(http: HTTPClient, draft: Draft, photo: File, documents: File[], form: FormData, controller: AbortController) {
-    const task: HTTPTask = http.call<Student>("/create", {
+    const task: HTTPTask = http.request<Student>("/create", {
         json: draft,
         params: { notify: false },
         onSuccess: async (student, response) => {
@@ -16,24 +16,26 @@ function submit(http: HTTPClient, draft: Draft, photo: File, documents: File[], 
             const cause: unknown = error.cause
         },
     })
-    http.call("/upload", {
+    http.request("/upload", {
         data: { photo, documents, amount: 0, enabled: false },
         signal: controller.signal,
         onUploadProgress: ({ percent }) => {
             const progress: number | undefined = percent
         },
     })
-    http.call("/upload", { data: form })
-    http.call("/search", { params: { search: "Ali", ids: [1, 2] }, showLoader: false })
-    http.call("/submit", { json: false })
-    http.call("/message", { text: "Hello" })
-    http.call("/fields", { form: { tag: ["one", "two"], active: false } })
+    http.request("/upload", { data: form })
+    http.request("/search", { params: { search: "Ali", ids: [1, 2] }, showLoader: false })
+    http.request("/submit", { json: false })
+    http.request("/message", { text: "Hello" })
+    http.request("/fields", { form: { tag: ["one", "two"], active: false } })
     http.request("https://example.com", { isAbsoluteUrl: true, form: new URLSearchParams() })
     // @ts-expect-error Text and URL-encoded form bodies are mutually exclusive.
-    http.call("/invalid", { text: "Hello", form: {} })
+    http.request("/invalid", { text: "Hello", form: {} })
+    const progress: Promise<HTTPResult> = http.request("/file", { download: true, onDownloadProgress: () => {}, onSuccess: undefined })
+    const finish: HTTPTask = http.request("/save", { onFinally: () => {} })
     const cleanup: () => void = task.cancel
     // @ts-expect-error A request can have only one body format.
-    http.call("/invalid", { json: draft, data: form })
+    http.request("/invalid", { json: draft, data: form })
     // @ts-expect-error A file belongs in a multipart field.
     http.request("/invalid", { params: { photo } })
     // @ts-expect-error A callback task is not a Promise.
@@ -60,7 +62,7 @@ async function read(http: HTTPClient) {
 }
 
 function reports(http: HTTPClient) {
-    http.call<{ content: string }>("/print", {
+    http.request<{ content: string }>("/print", {
         json: { id: 1 },
         download: true,
         onDownload: file => {
@@ -70,7 +72,7 @@ function reports(http: HTTPClient) {
             const content: string = result.content
         },
     })
-    http.download(["/report", { url: "/fees", filename: "fees.pdf", params: { page: 1 } }], {
+    http.request(["/report", { url: "/fees", filename: "fees.pdf", params: { page: 1 } }], {
         concurrency: 2,
         onComplete: ({ results }) => {
             for (const result of results) {

@@ -62,13 +62,13 @@ const catalog: MStaticConfig<{ categories: readonly string[] }> = { categories: 
 ## HTTP client
 
 Use [createHTTPClient](docs/http-client.adoc) for application requests.
-Use the [application adapter](docs/axios-transport.adoc) to select a different client.
+Use the [application adapter](docs/http-adapter.adoc) to select a different client.
 
 ```ts
 import { createHTTPClient } from "mfront"
 
 const http = createHTTPClient({ baseURL: "/api" })
-const task = http.call("/students", { params: { page: 1 }, onSuccess: console.log })
+const task = http.request("/students", { params: { page: 1 }, onSuccess: console.log })
 ```
 
 [Register an application adapter and use the HTTP client in React](docs/application-adapter.adoc)

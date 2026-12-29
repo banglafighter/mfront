@@ -5,8 +5,8 @@ import { useMFrontAdapter } from "./adapter-provider.ts"
 export interface AppUIActions {}
 
 export interface AppContext<C extends object = object, S extends object = object> {
-    readonly uiAction?: Partial<AppUIActions>
-    setUiAction(actions: Partial<AppUIActions>): void
+    readonly uiAction?: AppUIActions
+    setUiAction(actions: AppUIActions): void
     readonly config: Readonly<MAppConfig<C>>
     readonly staticConfig?: MStaticConfig<S>
     readonly loadingCount: number
@@ -26,9 +26,8 @@ export interface AppContextStore<C extends object = object, S extends object = o
 }
 
 export function createAppState(config: MConfig = {}, staticConfig?: object) {
-    let manual = 0
     let requests = 0
-    const store = createStore<AppContext>(set => ({
+    const store = createStore<AppContext>((set, get) => ({
         config: { ...config },
         staticConfig: staticConfig && { ...staticConfig },
         setUiAction: actions => set(state => ({ uiAction: { ...state.uiAction, ...actions } })),
@@ -36,13 +35,12 @@ export function createAppState(config: MConfig = {}, staticConfig?: object) {
         setConfig: patch => set(state => ({ config: { ...state.config, ...patch } })),
         setStaticConfig: patch => set(state => ({ staticConfig: { ...state.staticConfig, ...patch } })),
         startLoading() {
-            manual++
-            set({ loadingCount: manual + requests })
+            set(state => ({ loadingCount: state.loadingCount + 1 }))
         },
         stopLoading() {
-            if (manual > 0) {
-                manual--
-                set({ loadingCount: manual + requests })
+            const count = get().loadingCount
+            if (count > requests) {
+                set({ loadingCount: count - 1 })
             }
         },
     }))
@@ -51,19 +49,18 @@ export function createAppState(config: MConfig = {}, staticConfig?: object) {
         subscribe: store.subscribe,
         set(update) {
             const patch = typeof update === "function" ? update(store.get()) : update
-            if (patch.loadingCount !== undefined) {
-                if (!Number.isSafeInteger(patch.loadingCount) || patch.loadingCount < 0) {
-                    throw new MFrontException("loadingCount must be a non-negative integer")
-                }
-                manual = Math.max(0, patch.loadingCount - requests)
+            const count = patch.loadingCount === undefined ? store.get().loadingCount : patch.loadingCount
+            if (!Number.isSafeInteger(count) || count < 0) {
+                throw new MFrontException("loadingCount must be a non-negative integer")
             }
-            store.set({ ...patch, loadingCount: manual + requests })
+            store.set({ ...patch, loadingCount: Math.max(requests, count) })
         },
     }
     return {
         context,
         subscribeLoading: (notify: () => void) => store.subscribe(state => state.loadingCount, notify),
         setRequestCount(count: number) {
+            const manual = store.get().loadingCount - requests
             requests = count
             store.set({ loadingCount: manual + requests })
         },
@@ -97,32 +94,29 @@ type Listener<T> = (current: T, previous: T) => void
 
 function subscribe(listener: Listener<AppContext>): () => void
 function subscribe<T>(selector: (state: AppContext) => T, listener: Listener<T>): () => void
-function subscribe<T>(select: Listener<AppContext> | ((state: AppContext) => T), listener?: Listener<T>) {
-    if (listener) {
-        return activeStore().subscribe(select as (state: AppContext) => T, listener)
+function subscribe<T>(...args: [Listener<AppContext>] | [(state: AppContext) => T, Listener<T>]) {
+    const store = activeStore()
+    return args.length === 1 ? store.subscribe(args[0]) : store.subscribe(args[0], args[1])
+}
+
+function createSnapshot<T>(context: AppContextStore, select: (state: AppContext) => T) {
+    let state = context.get()
+    let value = select(state)
+    return () => {
+        const next = context.get()
+        if (next !== state) {
+            value = select(next)
+            state = next
+        }
+        return value
     }
-    return activeStore().subscribe(select)
 }
 
 function useContextState<C extends object = object, S extends object = object>(): AppContext<C, S>
 function useContextState<T>(select: (context: AppContext) => T): T
 function useContextState<T>(select?: (context: AppContext) => T): AppContext | T {
     const { context } = useMFrontAdapter()
-    const snapshot = useMemo(() => {
-        if (!select) {
-            return context.get
-        }
-        let previous: AppContext | undefined
-        let selected: T
-        return () => {
-            const state = context.get()
-            if (state !== previous) {
-                selected = select(state)
-                previous = state
-            }
-            return selected
-        }
-    }, [context, select])
+    const snapshot = useMemo(() => select ? createSnapshot(context, select) : context.get, [context, select])
     const subscribeSelected = useCallback((notify: () => void) => context.subscribe<AppContext | T>(snapshot, notify), [context, snapshot])
     return useSyncExternalStore<AppContext | T>(subscribeSelected, snapshot, snapshot)
 }

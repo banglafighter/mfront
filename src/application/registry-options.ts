@@ -3,7 +3,6 @@ export type UIPlatform = typeof Platform[keyof typeof Platform]
 
 export interface MRegistryOptions {
     platform: UIPlatform
-    appType?: string
 }
 
 export class MFrontConst {

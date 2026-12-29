@@ -1,4 +1,4 @@
-import { DefaultAdapter, MFront, MRoute, useAppContext, useBrowserStorage, useNavigation, envValue, envAppConfig, type MRegistryOptions, type RouteData, type UIPlatform } from "mfront"
+import { MAdapter, createHTTPClient, type HTTPClientOptions, MFront, MRoute, useAppContext, useBrowserStorage, useNavigation, envValue, envAppConfig, type MRegistryOptions, type RouteData, type UIPlatform } from "mfront"
 
 class PortalRoutes extends MRoute {
     override setPrivateLayout() { return () => null }
@@ -27,7 +27,16 @@ function checkPortal(options: MRegistryOptions, data: RouteData) {
 function checkApplication(root: HTMLElement, route: MRoute) {
     const config = { currency: "BDT", defaultTitle: "Starter" }
     const staticConfig = { menus: ["Home"] }
-    const app = MFront.boot({ viewHolder: root, registry: { config, staticConfig, route, adapter: new DefaultAdapter() } })
+    class AppAdapter extends MAdapter<object, typeof staticConfig> {
+        override setCentralUI() { return null }
+        override setSuspense() { return null }
+        override setHTTPClient(options: HTTPClientOptions) { return createHTTPClient(options) }
+        override setUIAdapter() { return {} }
+        override setStaticConfig() {
+            return staticConfig
+        }
+    }
+    const app = MFront.boot({ viewHolder: root, registry: { config, route, adapter: new AppAdapter() } })
     const state = app.context.get()
     const currency: string = state.config.currency
     state.setConfig({ currency: "USD" })

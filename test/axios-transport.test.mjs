@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { once } from "node:events"
 import { after, before, test } from "node:test"
-import { AxiosHTTPClient } from "mfront"
+import { sendHTTPRequest } from "mfront-runtime/http"
 import { createHTTPClient } from "./http-fixtures.mjs"
 
 const bytes = new Uint8Array([0, 255, 128, 42])
@@ -60,7 +60,7 @@ after(async () => {
 })
 
 function send(url, options = {}) {
-    return new AxiosHTTPClient().send({ url, baseURL, method: "GET", timeout: 3000, ...options })
+    return sendHTTPRequest({ url, baseURL, method: "GET", timeout: 3000, ...options })
 }
 
 test("forwards query parameters, headers and prepared JSON without a business envelope", async () => {
@@ -152,7 +152,14 @@ test("the public client sends JSON and multipart and handles reports and JSON er
     const post = await http.request("/student", { json: { score: 0 } })
     assert.equal(post.data.method, "POST")
     assert.equal(post.data.body, '{"score":0}')
-    const upload = await http.request("/upload", { data: { photo: new File(["image"], "photo.jpg") } })
+    const progress = []
+    const upload = await http.request("/upload", {
+        data: { photo: new File(["image"], "photo.jpg") },
+        onUploadProgress: event => progress.push(event),
+    })
+    assert.ok(progress.at(-1).loaded > 0)
+    assert.equal(progress.at(-1).loaded, progress.at(-1).total)
+    assert.equal(progress.at(-1).percent, 100)
     assert.match(upload.data.body, /filename="photo.jpg"/)
     const download = await http.request("/report", { download: true })
     assert.equal(download.kind, "download")

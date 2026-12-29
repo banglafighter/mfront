@@ -56,7 +56,7 @@ test("visible requests share a counter and cancellation finishes exactly once", 
         onLoadingChange: (_, count) => counts.push(count),
         transport: { execute: req => req.url === "/wait" ? waiting.promise : Promise.resolve(success(1)) },
     })
-    const task = http.call("/wait", {
+    const task = http.request("/wait", {
         onCancel: () => events.push("cancel"),
         onSuccess: () => events.push("success"),
         onFinally: () => { events.push("finally"); ended.resolve() },
@@ -81,7 +81,7 @@ test("callback failures do not reclassify a successful request", async () => {
         transport: { execute: async () => success(1) },
         onCallbackError: error => events.push(error.message),
     })
-    http.call("/test", {
+    http.request("/test", {
         onStart: () => events.push("start"),
         onSuccess: async () => { throw new Error("callback") },
         onError: () => events.push("failure"),
@@ -109,7 +109,7 @@ test("batch downloads bound concurrency, preserve input order and clean up the l
         } },
         saveDownload: () => {},
     })
-    http.download(["/first", "/bad", { url: "/last", filename: "../last.pdf" }], { concurrency: 2, onComplete: finished.resolve })
+    http.request(["/first", "/bad", { url: "/last", filename: "../last.pdf" }], { concurrency: 2, onComplete: finished.resolve })
     const summary = await finished.promise
     assert.equal(peak, 2)
     assert.equal(summary.completed, 3)
@@ -118,4 +118,15 @@ test("batch downloads bound concurrency, preserve input order and clean up the l
     assert.equal(summary.results[1].error.type, "network")
     assert.equal(summary.results[2].file.name, "last.pdf")
     assert.deepEqual(counts, [1, 0])
+})
+
+test("only lifecycle callbacks select task mode", async () => {
+    const http = createHTTPClient({ transport: { execute: async () => success("ok") } })
+    const result = http.request("/data", { onSuccess: undefined, onDownloadProgress() {}, onUploadProgress() {} })
+    assert.equal((await result).data, "ok")
+    for (const key of ["onStart", "onSuccess", "onError", "onDownload", "onCancel", "onFinally"]) {
+        const task = http.request("/data", { [key]() {} })
+        assert.equal(typeof task.cancel, "function", key)
+    }
+    await new Promise(resolve => setImmediate(resolve))
 })
