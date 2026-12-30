@@ -1,4 +1,4 @@
-import { env, type UIComponent } from "mfront-core"
+import { env, MFrontException, type UIComponent } from "mfront-core"
 import { createElement, Outlet, type RouteObject } from "mfront-runtime"
 import { MFrontConst, Platform, type MRegistryOptions } from "../application/registry-options.ts"
 
@@ -133,11 +133,11 @@ export abstract class MRoute {
     addRoute(layoutName: string, page: RoutePage) {
         const layout = this.pageAndLayout.get(layoutName) ?? this.pageAndLayout.get(RequiredLayoutName.defaultLayout)
         if (!layout) {
-            throw new Error("Unknown route layout: " + layoutName)
+            throw new MFrontException("Unknown route layout: " + layoutName)
         }
         const id = pageIdPrefix + page.url
         if (this.paths.has(id)) {
-            throw new Error("Duplicate route: " + page.url)
+            throw new MFrontException("Duplicate route: " + page.url)
         }
 
         layout.pages.push(page)

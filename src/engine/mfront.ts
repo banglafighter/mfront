@@ -2,7 +2,7 @@ import { createBrowserRouter, createElement, createRoot } from "mfront-runtime"
 import type { MFrontAdapterData } from "mfront-ui"
 import type { MRegistry } from "../application/m-registry.ts"
 import { initAppContext, useAppContext } from "../hook/use-app-context.ts"
-import { MPageEngine } from "./m-page-engine.ts"
+import { MPageEngine, PageTitle } from "./m-page-engine.ts"
 
 export interface BootProps {
     viewHolder: HTMLElement | null
@@ -17,13 +17,16 @@ export const MFront = {
         }
         const uiAdapterData = initAppContext(registry)
         const httpClient = registry.adapter.setHTTPClient()
-        httpClient.setAppContext?.(useAppContext.get)
+        httpClient.setAppContext(useAppContext.get)
 
         const adapterData: MFrontAdapterData = {
             uiAdapterData: uiAdapterData,
             httpClient: httpClient,
         }
-        const router = createBrowserRouter(registry.route.getRouteMapping(), {
+        const router = createBrowserRouter([{
+            element: createElement(PageTitle, { route: registry.route, originalTitle: document.title }),
+            children: registry.route.getRouteMapping(),
+        }], {
             basename: registry.route.setBaseUrl() ?? "/",
         })
         const root = createRoot(viewHolder)
