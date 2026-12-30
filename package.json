@@ -42,7 +42,8 @@
   },
   "dependencies": {
     "mfront-core": "workspace:*",
-    "mfront-runtime": "workspace:*"
+    "mfront-runtime": "workspace:*",
+    "mfront-ui": "workspace:*"
   },
   "devDependencies": {
     "mfront-config": "workspace:*",
