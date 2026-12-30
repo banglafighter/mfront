@@ -1,6 +1,6 @@
 import { env, MFrontException, type UIComponent } from "mfront-core"
 import { createElement, Outlet, type RouteObject } from "mfront-runtime"
-import { MFrontConst, Platform, type MRegistryOptions } from "../application/registry-options.ts"
+import { MFrontConst, Platform, type MRegistryOptions, type UIPlatform } from "../application/registry-options.ts"
 
 const RequiredLayoutName = {
     publicLayout: "public",
@@ -14,6 +14,11 @@ const pageIdPrefix = "page:"
 
 export type PageComponent<P = object> = UIComponent<P>
 export type LayoutComponent<P = object> = UIComponent<P>
+
+export abstract class MModule {
+    abstract registerTranslation(): void
+    abstract registerRoute(route: MRoute, platform: UIPlatform): void
+}
 
 export interface RoutePage {
     url: string
@@ -51,7 +56,13 @@ export abstract class MRoute {
         this.options = { platform: options?.platform ?? env.app?.platform ?? Platform.web }
     }
 
-    abstract registerRoute(route: MRoute): void
+    abstract registerRoute(route: MRoute, platform: UIPlatform): void
+
+    registerModule(Module: new () => MModule): void {
+        const module = new Module()
+        module.registerTranslation()
+        module.registerRoute(this, this.getPlatform())
+    }
 
     getPlatform() {
         return this.options.platform
@@ -161,7 +172,7 @@ export abstract class MRoute {
 
         try {
             this.initAllLayout()
-            this.registerRoute(this)
+            this.registerRoute(this, this.getPlatform())
             const routes = this.getReactRouterMapping()
             this.initialized = true
             return routes
