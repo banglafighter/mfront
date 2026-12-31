@@ -1,6 +1,6 @@
 import type { MConfig, MStaticConfig } from "mfront-core"
 import { createStore, type MStore } from "mfront-runtime"
-import type { UIActionSpec, UIAdapterData } from "mfront-ui"
+import { registerUIState, type UIActionSpec, type UIAdapterData } from "mfront-ui"
 import type { MRegistry } from "../application/m-registry.ts"
 
 export interface AppConfig extends MConfig {}
@@ -27,6 +27,8 @@ export const useAppContext: MStore<AppContext> = createStore<AppContext>(set => 
     startLoading: () => set(state => ({loadingCount: state.loadingCount + 1})),
     stopLoading: () => set(state => ({loadingCount: Math.max(0, state.loadingCount - 1)})),
 }))
+
+registerUIState(() => useAppContext.get())
 
 export function initAppContext(registry: MRegistry): UIAdapterData {
     const { setConfig, setUiAction, setStaticConfig } = useAppContext.get()
