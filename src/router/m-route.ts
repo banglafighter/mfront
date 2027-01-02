@@ -4,6 +4,7 @@ import { MFrontConst, Platform, type MRegistryOptions, type UIPlatform } from ".
 
 const RequiredLayoutName = {
     publicLayout: "public",
+    protectedLayout: "protected",
     privateLayout: "private",
     defaultLayout: "default",
     authLayout: "auth",
@@ -84,6 +85,10 @@ export abstract class MRoute {
         return this.setDefaultLayout()
     }
 
+    setProtectedLayout(): LayoutComponent | null {
+        return null
+    }
+
     setPrivateLayout(): LayoutComponent | null {
         return null
     }
@@ -119,6 +124,7 @@ export abstract class MRoute {
 
     initAllLayout() {
         this.setLayout(RequiredLayoutName.publicLayout, this.setPublicLayout())
+        this.setLayout(RequiredLayoutName.protectedLayout, this.setProtectedLayout())
         this.setLayout(RequiredLayoutName.privateLayout, this.setPrivateLayout())
         this.setLayout(RequiredLayoutName.defaultLayout, this.setDefaultLayout())
         this.setLayout(RequiredLayoutName.authLayout, this.setAuthLayout())
@@ -127,6 +133,10 @@ export abstract class MRoute {
 
     addPublicRoute(page: RoutePage) {
         return this.addRoute(RequiredLayoutName.publicLayout, page)
+    }
+
+    addProtectedRoute(page: RoutePage) {
+        return this.addRoute(RequiredLayoutName.protectedLayout, page)
     }
 
     addPrivateRoute(page: RoutePage) {
