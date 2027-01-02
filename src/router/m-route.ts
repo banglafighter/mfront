@@ -1,5 +1,5 @@
 import { env, MFrontException, type UIComponent } from "mfront-core"
-import { createElement, Outlet, type RouteObject } from "mfront-runtime"
+import { createElement, Outlet as PageSlot, type RouteObject } from "mfront-runtime"
 import { MFrontConst, Platform, type MRegistryOptions, type UIPlatform } from "../application/registry-options.ts"
 
 const RequiredLayoutName = {
@@ -78,7 +78,7 @@ export abstract class MRoute {
     }
 
     setDefaultLayout(): LayoutComponent {
-        return Outlet
+        return PageSlot
     }
 
     setPublicLayout(): LayoutComponent {
